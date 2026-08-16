@@ -1,0 +1,1 @@
+{"version":3,"file":"RuntimeCollector.d.ts","sourceRoot":"","sources":["../../src/collectors/RuntimeCollector.ts"],"names":[],"mappings":"AAAA,OAAO,KAAK,EAAE,WAAW,EAAE,MAAM,yBAAyB,CAAC;AAE3D,cAAM,gBAAgB;IACX,OAAO,IAAI,WAAW,CAU5B;CACJ;eAEc,gBAAgB"}

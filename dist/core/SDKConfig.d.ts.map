@@ -1,0 +1,1 @@
+{"version":3,"file":"SDKConfig.d.ts","sourceRoot":"","sources":["../../src/core/SDKConfig.ts"],"names":[],"mappings":"AAAA,OAAO,KAAK,EAAE,SAAS,IAAI,UAAU,EAAE,MAAM,uBAAuB,CAAA;AAEpE,cAAM,SAAS;IACX,OAAO,CAAC,MAAM,CAAa;IAE3B,YAAY,MAAM,EAAE,UAAU,EAG7B;IAED,OAAO,CAAC,QAAQ;IAST,SAAS,eAEf;CACJ;eAEc,SAAS"}

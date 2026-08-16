@@ -1,0 +1,1 @@
+{"version":3,"file":"HttpCollector.d.ts","sourceRoot":"","sources":["../../src/collectors/HttpCollector.ts"],"names":[],"mappings":"AAAA,OAAO,KAAK,EAAE,QAAQ,EAAE,MAAM,sBAAsB,CAAC;AACrD,OAAO,KAAK,EAAE,OAAO,EAAE,MAAM,SAAS,CAAC;AAEvC,cAAM,aAAa;IACR,OAAO,CAAC,GAAG,EAAE,OAAO,GAAG,QAAQ,CAerC;CACJ;eAEc,aAAa"}
