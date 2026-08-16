@@ -1,0 +1,1 @@
+{"version":3,"file":"CommandInjectionExtractor.d.ts","sourceRoot":"","sources":["../../src/extractors/CommandInjectionExtractor.ts"],"names":[],"mappings":"AAAA,OAAO,KAAK,EAAE,QAAQ,EAAE,MAAM,sBAAsB,CAAC;AAErD,cAAM,yBAAyB;IAEpB,OAAO,CAAC,KAAK,EAAE,MAAM,GAAG,QAAQ,CAwBtC;CACJ;eAEc,yBAAyB"}

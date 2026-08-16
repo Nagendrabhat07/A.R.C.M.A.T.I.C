@@ -1,0 +1,1 @@
+{"version":3,"file":"HeaderExtractor.d.ts","sourceRoot":"","sources":["../../src/extractors/HeaderExtractor.ts"],"names":[],"mappings":"AAAA,OAAO,KAAK,EAAE,QAAQ,EAAE,MAAM,sBAAsB,CAAC;AAErD,cAAM,eAAe;IAEV,OAAO,CACV,OAAO,EAAE,MAAM,CAAC,MAAM,EAAE,OAAO,CAAC,GACjC,QAAQ,CAkBV;CACJ;eAEc,eAAe"}

@@ -1,0 +1,1 @@
+{"version":3,"file":"TrafficExtractor.d.ts","sourceRoot":"","sources":["../../src/extractors/TrafficExtractor.ts"],"names":[],"mappings":"AAAA,OAAO,KAAK,EAAE,QAAQ,EAAE,MAAM,sBAAsB,CAAC;AACrD,OAAO,KAAK,EAAE,cAAc,EAAE,MAAM,4BAA4B,CAAC;AAEjE,cAAM,gBAAgB;IAEX,OAAO,CAAC,QAAQ,EAAE,cAAc,EAAE,GAAG,QAAQ,CA0DnD;CACJ;eAEc,gBAAgB"}
