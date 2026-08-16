@@ -1,1 +1,0 @@
-{"version":3,"file":"XSSExtractor.d.ts","sourceRoot":"","sources":["../../src/extractors/XSSExtractor.ts"],"names":[],"mappings":"AAAA,OAAO,KAAK,EAAE,QAAQ,EAAE,MAAM,sBAAsB,CAAC;AAErD,cAAM,YAAY;IAEP,OAAO,CAAC,KAAK,EAAE,MAAM,GAAG,OAAO,CAAC,QAAQ,CAAC,CA8B/C;CACJ;eAEc,YAAY"}

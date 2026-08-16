@@ -1,1 +1,0 @@
-{"version":3,"file":"NetworkCollector.js","sourceRoot":"","sources":["../../src/collectors/NetworkCollector.ts"],"names":[],"mappings":"AAGA,MAAM,gBAAgB;IAEX,OAAO,CAAC,GAAY;QACvB,OAAO;YACH,EAAE,EAAE,GAAG,CAAC,EAAE;YACV,MAAM,EAAE,GAAG,CAAC,MAAM;YAClB,GAAG,EAAE,GAAG,CAAC,WAAW;YACpB,SAAS,EAAE,IAAI,CAAC,GAAG,EAAE;SACxB,CAAC;IACN,CAAC;CACJ;AAED,eAAe,gBAAgB,CAAC"}

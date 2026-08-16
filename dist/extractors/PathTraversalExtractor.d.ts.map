@@ -1,1 +1,0 @@
-{"version":3,"file":"PathTraversalExtractor.d.ts","sourceRoot":"","sources":["../../src/extractors/PathTraversalExtractor.ts"],"names":[],"mappings":"AAAA,OAAO,KAAK,EAAE,QAAQ,EAAE,MAAM,sBAAsB,CAAC;AAErD,cAAM,sBAAsB;IAEjB,OAAO,CAAC,KAAK,EAAE,MAAM,GAAG,QAAQ,CAqBtC;CACJ;eAEc,sBAAsB"}
