@@ -1,0 +1,1 @@
+{"version":3,"file":"ErrorCollector.d.ts","sourceRoot":"","sources":["../../src/collectors/ErrorCollector.ts"],"names":[],"mappings":"AAAA,OAAO,KAAK,EAAE,SAAS,EAAE,MAAM,uBAAuB,CAAC;AAEvD,cAAM,cAAc;IAET,OAAO,CACV,KAAK,EAAE,KAAK,EACZ,UAAU,CAAC,EAAE,MAAM,GACpB,SAAS,CAUX;CAEJ;eAEc,cAAc"}
