@@ -1,1 +1,0 @@
-{"version":3,"file":"SQLExtractor.d.ts","sourceRoot":"","sources":["../../src/extractors/SQLExtractor.ts"],"names":[],"mappings":"AAAA,OAAO,KAAK,EAAE,QAAQ,EAAE,MAAM,sBAAsB,CAAC;AAErD,cAAM,YAAY;IAEP,OAAO,CAAC,KAAK,EAAE,MAAM,GAAG,QAAQ,CA+BtC;CACJ;eAEc,YAAY"}

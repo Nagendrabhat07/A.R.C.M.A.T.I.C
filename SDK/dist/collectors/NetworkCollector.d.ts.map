@@ -1,1 +1,0 @@
-{"version":3,"file":"NetworkCollector.d.ts","sourceRoot":"","sources":["../../src/collectors/NetworkCollector.ts"],"names":[],"mappings":"AAAA,OAAO,KAAK,EAAE,OAAO,EAAE,MAAM,SAAS,CAAC;AACvC,OAAO,KAAK,EAAE,WAAW,EAAE,MAAM,yBAAyB,CAAC;AAE3D,cAAM,gBAAgB;IAEX,OAAO,CAAC,GAAG,EAAE,OAAO,GAAG,WAAW,CAOxC;CACJ;eAEc,gBAAgB"}

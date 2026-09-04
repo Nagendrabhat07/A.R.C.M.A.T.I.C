@@ -1,0 +1,74 @@
+import type { TelemetryEvent } from "../telemetry/TelemetryBuilder.js";
+import EventQueue from "./EventQueue.js";
+import WebSocketTransport from "../transport/WebSocketTransport.js";
+
+class QueueManager {
+
+    private eventQueue: EventQueue;
+    private transport: WebSocketTransport;
+    private interval: ReturnType<typeof setInterval> | null = null;
+
+    constructor(transport: WebSocketTransport) {
+        this.eventQueue = new EventQueue();
+        this.transport = transport;
+    }
+
+    public add(event: TelemetryEvent): void {
+        this.eventQueue.enqueue(event);
+    }
+
+    public start(intervalMs: number = 1000): void {
+
+        if (this.interval) {
+            return;
+        }
+
+        this.interval = setInterval(() => {
+
+            if (this.eventQueue.size() === 0) {
+                return;
+            }
+
+            const batch = this.getBatch();
+
+            this.transport.send(batch);
+
+        }, intervalMs);
+    }
+
+    public getBatch(): TelemetryEvent[] {
+
+        const batch: TelemetryEvent[] = [];
+
+        while (
+            batch.length < 10 &&
+            this.eventQueue.size() > 0
+        ) {
+            const event = this.eventQueue.dequeue();
+
+            if (event) {
+                batch.push(event);
+            }
+        }
+
+        return batch;
+    }
+
+    public stop(): void {
+
+        if (this.interval) {
+            clearInterval(this.interval);
+            this.interval = null;
+        }
+    }
+
+    public size(): number {
+        return this.eventQueue.size();
+    }
+
+    public clear(): void {
+        this.eventQueue.clear();
+    }
+}
+
+export default QueueManager;

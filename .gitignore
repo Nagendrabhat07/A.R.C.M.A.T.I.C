@@ -1,0 +1,4 @@
+SDK/node_modules/
+SDK/dist/
+SDK/.env
+*.log

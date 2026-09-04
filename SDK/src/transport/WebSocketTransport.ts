@@ -1,0 +1,88 @@
+import { io, type Socket } from "socket.io-client";
+
+import type { TelemetryEvent } from "../telemetry/TelemetryBuilder.js";
+import TelemetrySerializer from "../telemetry/TelemetrySerializer.js";
+
+class WebSocketTransport {
+
+    private socket: Socket | null = null;
+    private serializer: TelemetrySerializer;
+
+    constructor() {
+        this.serializer = new TelemetrySerializer();
+    }
+
+    public connect(
+        apiKey: string,
+        projectId: string
+    ): void {
+
+        this.socket = io("https://api.elien.com", {
+            path: "/v1/stream",
+            auth: {
+                apiKey,
+                projectId
+            },
+            transports: ["websocket"]
+        });
+
+        this.socket.on("connect", () => {
+            console.log("A.R.C.M.A.T.I.C connected to backend.");
+        });
+
+        this.socket.on("connect_error", (error) => {
+            console.error(
+                "A.R.C.M.A.T.I.C connection error:",
+                error.message
+            );
+        });
+
+        this.socket.on("threat_alert", (alert) => {
+            console.warn(
+                "A.R.C.M.A.T.I.C threat alert:",
+                alert
+            );
+        });
+
+        this.socket.on("disconnect", () => {
+            console.log(
+                "A.R.C.M.A.T.I.C disconnected from backend."
+            );
+        });
+    }
+
+    public send(events: TelemetryEvent[]): void {
+
+        if (!this.socket || !this.socket.connected) {
+            console.warn(
+                "WebSocket is not connected. Telemetry not sent."
+            );
+            return;
+        }
+
+        if (events.length === 0) {
+            return;
+        }
+
+        const message = events.map(event => ({
+            type: "telemetry_update",
+            ...JSON.parse(this.serializer.serialize(event))
+        }));
+
+        this.socket.emit("telemetry_update", message);
+    }
+
+    public disconnect(): void {
+
+        if (this.socket) {
+            this.socket.disconnect();
+            this.socket = null;
+        }
+    }
+
+    public isConnected(): boolean {
+        return this.socket?.connected ?? false;
+    }
+}
+
+export default WebSocketTransport;

@@ -1,1 +1,0 @@
-{"version":3,"file":"SDKLifecycle.js","sourceRoot":"","sources":["../../src/core/SDKLifecycle.ts"],"names":[],"mappings":"AAAA,OAAO,SAAS,MAAM,gBAAgB,CAAC;AAEvC,MAAM,OAAO,YAAY;IAET,SAAS;IADrB,YACY,SAAoB;yBAApB,SAAS;IACjB,CAAC;IAEE,WAAW;QACd,OAAO,CAAC,GAAG,CAAC,sBAAsB,CAAC,CAAA;QACnC,OAAO,CAAC,GAAG,CAAC,kCAAkC,CAAC,CAAA;IACnD,CAAC;CACJ"}

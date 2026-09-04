@@ -1,1 +1,0 @@
-{"version":3,"file":"ArcmaticSDK.d.ts","sourceRoot":"","sources":["../../src/core/ArcmaticSDK.ts"],"names":[],"mappings":"AAAA,OAAO,KAAK,EAAE,SAAS,IAAI,UAAU,EAAE,MAAM,uBAAuB,CAAC;AAIrE,cAAM,WAAW;IACb,OAAO,CAAC,MAAM,CAAY;IAC1B,OAAO,CAAC,SAAS,CAAc;IAE/B,YAAY,MAAM,EAAE,UAAU,EAG7B;IAEM,IAAI,IAAI,IAAI,CAGlB;CACJ;eAEc,WAAW"}

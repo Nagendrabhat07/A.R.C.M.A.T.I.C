@@ -15,6 +15,7 @@
   "type": "module",
   "dependencies": {
     "express": "^5.2.1",
+    "socket.io-client": "^4.8.3",
     "ws": "^8.21.2"
   },
   "devDependencies": {
