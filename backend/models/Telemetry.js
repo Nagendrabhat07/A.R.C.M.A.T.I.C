@@ -1,21 +1,22 @@
 const mongoose = require('mongoose');
-// TIME-SERIES SCHEMA 
+
 const telemetrySchema = new mongoose.Schema({
-  // Time-Series collections REQUIRE a Date field
-  timestamp: { type: Date, default: Date.now }, 
+  timestamp: { type: Date, default: Date.now },
   app_id: { type: String, required: true },
   http_context: {
-    path: String
+    path: { type: String }
   },
   security_telemetry: {
-    sqli_flag: Boolean
+    packet_rate: { type: Number, required: true },
+    cpu_load: { type: Number, required: true },
+    sqli_flag: { type: Boolean, default: false }
   }
 }, {
-  // This special configuration turns it into a Time-Series collection
   timeseries: {
     timeField: 'timestamp',
-    metaField: 'app_id',      
-    granularity: 'seconds'     // Tells Mongo this data arrives frequently
+    metaField: 'app_id',
+    granularity: 'seconds'
   }
 });
+
 module.exports = mongoose.model('Telemetry', telemetrySchema);

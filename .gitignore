@@ -1,9 +1,8 @@
-<<<<<<< HEAD
+
 SDK/node_modules/
 SDK/dist/
 SDK/.env
 *.log
-=======
 .vscode/
 node_modules/
->>>>>>> 4aa0de739d26e3eb44661cfbde6f25c25c96cc94
+
