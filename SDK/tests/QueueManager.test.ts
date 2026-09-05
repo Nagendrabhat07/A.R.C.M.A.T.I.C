@@ -1,0 +1,67 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import QueueManager from "../src/queue/QueueManager.js";
+import WebSocketTransport from "../src/transport/WebSocketTransport.js";
+
+describe("QueueManager", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    it("batches events and sends them on interval when connected", () => {
+        const transport = new WebSocketTransport();
+        vi.spyOn(transport, "isConnected").mockReturnValue(true);
+        const sendSpy = vi.spyOn(transport, "send").mockImplementation(() => {});
+
+        const manager = new QueueManager(transport);
+        manager.add({ type: "test1" } as any);
+        manager.add({ type: "test2" } as any);
+
+        manager.start(1000);
+
+        expect(sendSpy).not.toHaveBeenCalled();
+        expect(manager.size()).toBe(2);
+
+        vi.advanceTimersByTime(1000);
+
+        expect(sendSpy).toHaveBeenCalledTimes(1);
+        expect(sendSpy.mock.calls[0][0]).toHaveLength(2); // batch of 2
+        expect(manager.size()).toBe(0);
+
+        manager.stop();
+    });
+
+    it("does not dequeue or send if disconnected", () => {
+        const transport = new WebSocketTransport();
+        vi.spyOn(transport, "isConnected").mockReturnValue(false);
+        const sendSpy = vi.spyOn(transport, "send").mockImplementation(() => {});
+
+        const manager = new QueueManager(transport);
+        manager.add({ type: "test" } as any);
+        manager.start(1000);
+
+        vi.advanceTimersByTime(1000);
+
+        expect(sendSpy).not.toHaveBeenCalled();
+        expect(manager.size()).toBe(1); // event still in queue
+
+        manager.stop();
+    });
+
+    it("stops correctly", () => {
+        const transport = new WebSocketTransport();
+        const manager = new QueueManager(transport);
+        manager.add({ type: "test" } as any);
+        manager.start(1000);
+        manager.stop();
+
+        vi.advanceTimersByTime(1000);
+        
+        // interval should be cleared, size should be 0 (cleared on stop)
+        expect(manager.size()).toBe(0);
+    });
+});

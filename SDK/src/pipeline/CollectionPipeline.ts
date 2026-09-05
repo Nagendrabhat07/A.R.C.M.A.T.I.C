@@ -5,7 +5,6 @@ import HttpCollector from "../collectors/HttpCollector.js";
 import RuntimeCollector from "../collectors/RuntimeCollector.js";
 import NetworkCollector from "../collectors/NetworkCollector.js";
 import SystemCollector from "../collectors/SystemCollector.js";
-import ErrorCollector from "../collectors/ErrorCollector.js";
 
 class CollectionPipeline {
 
@@ -13,16 +12,14 @@ class CollectionPipeline {
     private runtimeCollector: RuntimeCollector;
     private networkCollector: NetworkCollector;
     private systemCollector: SystemCollector;
-    private errorCollector: ErrorCollector;
 
-    private trafficRequests: CollectedData["trafficRequests"] = [];
+    private trafficRequests: import("../types/TrafficRequest.js").TrafficRequest[] = [];
 
     constructor() {
         this.httpCollector = new HttpCollector();
         this.runtimeCollector = new RuntimeCollector();
         this.networkCollector = new NetworkCollector();
         this.systemCollector = new SystemCollector();
-        this.errorCollector = new ErrorCollector();
     }
 
     public collect(req: Request): CollectedData {
@@ -40,6 +37,10 @@ class CollectionPipeline {
             ip: httpData.ip,
             timestamp: httpData.timestamp
         });
+
+        if (this.trafficRequests.length > 1000) {
+            this.trafficRequests.shift();
+        }
 
         return {
             httpData,

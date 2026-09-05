@@ -4,20 +4,22 @@ class AuthCollector {
 
     public collect(
         event: "login" | "logout",
-        success: boolean,
-        identifier: string,
-        authMethod: string,
-        ip: string,
-        userId?: string
+        options: {
+            success?: boolean;
+            identifier?: string;
+            authMethod?: string;
+            ip?: string;
+            userId?: string;
+        }
     ): AuthData {
 
         return {
             event,
-            success,
-            userId,
-            identifier,
-            authMethod,
-            ip,
+            success: options.success ?? true,
+            userId: options.userId,
+            identifier: options.identifier,
+            authMethod: options.authMethod,
+            ip: options.ip,
             timestamp: Date.now()
         };
 

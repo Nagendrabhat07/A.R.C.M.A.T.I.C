@@ -1,3 +1,4 @@
-import ArcmaticSDK from "./core/ArcmaticSDK.js"
+import ArcmaticSDK from "./core/ArcmaticSDK.js";
 
+export { ArcmaticSDK };
 export default ArcmaticSDK;

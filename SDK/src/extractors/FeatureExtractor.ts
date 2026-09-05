@@ -1,5 +1,5 @@
 import type { Features } from "../types/Features.js";
-import type { CollectedData } from "../types/CollectedData.js";
+import type { TelemetryPayload } from "../types/CollectedData.js";
 
 import SQLExtractor from "./SQLExtractor.js";
 import XSSExtractor from "./XSSExtractor.js";
@@ -29,12 +29,20 @@ class FeatureExtractor {
         this.trafficExtractor = new TrafficExtractor();
     }
 
-    public extract(data: CollectedData): Features {
+    public extract(data: TelemetryPayload): Features {
+
+        const httpData = "httpData" in data ? data.httpData : undefined;
+        const trafficRequests = "trafficRequests" in data ? data.trafficRequests : undefined;
+        const runtimeData = "runtimeData" in data ? data.runtimeData : undefined;
+        const systemData = "systemData" in data ? data.systemData : undefined;
+        const errorData = "errorData" in data ? data.errorData : undefined;
+
+        const authData = "authData" in data ? data.authData : undefined;
 
         const input = JSON.stringify({
-            url: data.httpData.url,
-            query: data.httpData.query,
-            body: data.httpData.body
+            url: httpData?.url || "",
+            query: httpData?.query || {},
+            body: httpData?.body || {}
         });
 
         const sqlFeatures =
@@ -52,11 +60,13 @@ class FeatureExtractor {
         const payloadFeatures =
             this.payloadExtractor.extract(input);
 
-        const headerFeatures =
-            this.headerExtractor.extract(data.httpData.headers);
+        const headerFeatures = httpData
+            ? this.headerExtractor.extract(httpData.headers)
+            : {};
 
-        const trafficFeatures =
-            this.trafficExtractor.extract(data.trafficRequests);
+        const trafficFeatures = trafficRequests
+            ? this.trafficExtractor.extract(trafficRequests)
+            : {};
 
         return {
             ...sqlFeatures,
@@ -67,24 +77,24 @@ class FeatureExtractor {
             ...headerFeatures,
             ...trafficFeatures,
 
-            ...(data.runtimeData && {
-                uptime: data.runtimeData.uptime
+            ...(runtimeData && {
+                uptime: runtimeData.uptime
             }),
 
-            ...(data.systemData && {
-                cpuCount: data.systemData.cpuCount,
-                totalMemory: data.systemData.totalMemory,
-                freeMemory: data.systemData.freeMemory
+            ...(systemData && {
+                cpuCount: systemData.cpuCount,
+                totalMemory: systemData.totalMemory,
+                freeMemory: systemData.freeMemory
             }),
 
-            ...(data.errorData && {
+            ...(errorData && {
                 hasError: true,
-                errorStatusCode: data.errorData.statusCode
+                ...(errorData.statusCode !== undefined && { errorStatusCode: errorData.statusCode })
             }),
 
-            ...(data.authData && {
-                authSuccess: data.authData.success,
-                authEvent: data.authData.event
+            ...(authData && {
+                authSuccess: authData.success,
+                authEvent: authData.event
             })
         };
     }
