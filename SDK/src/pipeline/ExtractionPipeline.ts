@@ -1,5 +1,5 @@
 import type { Features } from "../types/Features.js";
-import type { CollectedData } from "../types/CollectedData.js";
+import type { TelemetryPayload } from "../types/CollectedData.js";
 
 import FeatureExtractor from "../extractors/FeatureExtractor.js";
 
@@ -11,7 +11,7 @@ class ExtractionPipeline {
         this.featureExtractor = new FeatureExtractor();
     }
 
-    public extract(data: CollectedData): Features {
+    public extract(data: TelemetryPayload): Features {
         return this.featureExtractor.extract(data);
     }
 }

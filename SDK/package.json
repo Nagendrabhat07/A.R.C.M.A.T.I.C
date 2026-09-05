@@ -1,5 +1,5 @@
 {
-  "name": "sdk",
+  "name": "@arcmatic/sdk",
   "version": "1.0.0",
   "description": "",
   "main": "dist/index.js",
@@ -7,7 +7,8 @@
     "build": "npx tsc",
     "prepublishOnly": "npm run build",
     "dev": "nodemon src/index.ts",
-    "start": "node dist/index.ts"
+    "start": "node dist/index.ts",
+    "test": "vitest run"
   },
   "keywords": [],
   "author": "",
@@ -21,6 +22,18 @@
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^26.1.2",
-    "typescript": "^7.0.2"
-  }
+    "socket.io": "^4.8.3",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.0"
+  },
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist"
+  ]
 }

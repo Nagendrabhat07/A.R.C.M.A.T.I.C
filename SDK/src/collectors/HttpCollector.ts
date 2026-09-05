@@ -1,15 +1,16 @@
 import type { HttpData } from "../types/HttpData.js";
 import type { Request } from "express";
+import { Sanitizer } from "../utils/Sanitizer.js";
 
 class HttpCollector {
     public collect(req: Request): HttpData {
         return {
             ip: req.ip ?? "unknow",
             method: req.method,
-            url: req.originalUrl,
+            url: Sanitizer.sanitizeString(req.originalUrl),
             headers: req.headers as Record<string, unknown>,
-            query: req.query,
-            body: req.body,
+            query: Sanitizer.sanitizeObject(req.query),
+            body: Sanitizer.sanitizeObject(req.body),
             userAgent: req.get("user-agent") as string,
             referer: req.get("referer") as string,
             contentType: req.get("content-type") as string,

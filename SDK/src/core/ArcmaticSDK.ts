@@ -1,4 +1,4 @@
-import type { Application, Request } from "express";
+import type { Application, Request, Response, NextFunction } from "express";
 
 import SDKConfig from "./SDKConfig.js";
 import CollectionPipeline from "../pipeline/CollectionPipeline.js";
@@ -7,6 +7,10 @@ import TelemetryBuilder from "../telemetry/TelemetryBuilder.js";
 import QueueManager from "../queue/QueueManager.js";
 import WebSocketTransport from "../transport/WebSocketTransport.js";
 import AuthCollector from "../collectors/AuthDataCollector.js";
+import ErrorCollector from "../collectors/ErrorCollector.js";
+import SDKLifecycle from "./SDKLifecycle.js";
+import type { AuthData } from "../types/AuthData.js";
+import type { AuthEventData, ErrorEventData, TelemetryPayload } from "../types/CollectedData.js";
 
 class ArcmaticSDK {
 
@@ -17,6 +21,9 @@ class ArcmaticSDK {
     private transport: WebSocketTransport;
     private queueManager: QueueManager;
     private authCollector: AuthCollector;
+    private errorCollector: ErrorCollector;
+    private lifecycle: SDKLifecycle;
+    private middlewareRegistered: boolean = false;
 
     constructor(config: ConstructorParameters<typeof SDKConfig>[0]) {
 
@@ -33,78 +40,145 @@ class ArcmaticSDK {
         );
 
         this.authCollector = new AuthCollector();
+        this.errorCollector = new ErrorCollector();
+        this.lifecycle = new SDKLifecycle();
     }
 
     public init(app: Application): void {
 
+        if (this.lifecycle.isInitialized()) {
+            return;
+        }
+
         const sdkConfig = this.config.getConfig();
+
+        this.lifecycle.start();
 
         this.transport.connect(
             sdkConfig.apiKey,
-            sdkConfig.projectId
+            sdkConfig.projectId,
+            sdkConfig.endpoint
         );
 
         this.queueManager.start(1000);
 
-        app.use((req: Request, _res, next) => {
+        if (!this.middlewareRegistered) {
+            this.middlewareRegistered = true;
+            
+            app.use((req: Request, _res: any, next: any) => {
 
-            try {
+                if (!this.lifecycle.isInitialized()) {
+                    return next();
+                }
 
-                const collectedData =
-                    this.collectionPipeline.collect(req);
+                try {
 
-                const features =
-                    this.extractionPipeline.extract(
-                        collectedData
+                    const collectedData =
+                        this.collectionPipeline.collect(req);
+
+                    const features =
+                        this.extractionPipeline.extract(
+                            collectedData
+                        );
+
+                    const telemetry =
+                        this.telemetryBuilder.build(
+                            sdkConfig.projectId,
+                            collectedData,
+                            features
+                        );
+
+                    this.queueManager.add(telemetry);
+
+                } catch (error) {
+
+                    console.error(
+                        "A.R.C.M.A.T.I.C SDK error:",
+                        error
                     );
 
-                const telemetry =
-                    this.telemetryBuilder.build(
-                        sdkConfig.projectId,
-                        collectedData,
-                        features
-                    );
+                }
 
-                this.queueManager.add(telemetry);
-
-            } catch (error) {
-
-                console.error(
-                    "A.R.C.M.A.T.I.C SDK error:",
-                    error
-                );
-
-            }
-
-            next();
-        });
+                next();
+            });
+        }
     }
 
     public shutdown(): void {
 
+        if (!this.lifecycle.isInitialized()) {
+            return;
+        }
+
         this.queueManager.stop();
         this.transport.disconnect();
+        this.lifecycle.stop();
 
     }
 
-    public collectAuth(
-        event: "login" | "logout",
-        success: boolean,
-        identifier?: string,
-        authMethod?: string,
-        ip?: string,
-        userId?: string
-    ) {
-        return this.authCollector.collect(
-            event,
-            {
-                success,
-                ...(identifier !== undefined && { identifier }),
-                ...(authMethod !== undefined && { authMethod }),
-                ...(ip !== undefined && { ip }),
-                ...(userId !== undefined && { userId })
-            }
-        );
+    public trackLogin(options: {
+        success: boolean;
+        identifier?: string;
+        userId?: string;
+        authMethod?: string;
+        ip?: string;
+    }): void {
+        if (!this.lifecycle.isInitialized()) return;
+        
+        const authData = this.authCollector.collect("login", options);
+        this.processAuthEvent(authData);
+    }
+
+    public trackLogout(options: {
+        userId?: string;
+        identifier?: string;
+        ip?: string;
+    }): void {
+        if (!this.lifecycle.isInitialized()) return;
+        
+        const authData = this.authCollector.collect("logout", {
+            success: true,
+            ...options
+        });
+        this.processAuthEvent(authData);
+    }
+
+    private processAuthEvent(authData: AuthData): void {
+        const sdkConfig = this.config.getConfig();
+        const collectedData: AuthEventData = { authData };
+        const features = this.extractionPipeline.extract(collectedData);
+        const telemetry = this.telemetryBuilder.build(sdkConfig.projectId, collectedData, features);
+        this.queueManager.add(telemetry);
+    }
+
+    public trackError(error: Error, options?: { statusCode?: number; req?: Request }): void {
+        if (!this.lifecycle.isInitialized()) return;
+        
+        const errorData = this.errorCollector.collect(error, options?.statusCode);
+        
+        let collectedData: TelemetryPayload;
+
+        if (options?.req) {
+            const baseData = this.collectionPipeline.collect(options.req);
+            collectedData = {
+                ...baseData,
+                errorData
+            };
+        } else {
+            collectedData = { errorData } as ErrorEventData;
+        }
+
+        const sdkConfig = this.config.getConfig();
+        const features = this.extractionPipeline.extract(collectedData);
+        const telemetry = this.telemetryBuilder.build(sdkConfig.projectId, collectedData, features);
+        this.queueManager.add(telemetry);
+    }
+
+    public errorHandler() {
+        return (err: Error, req: Request, _res: Response, next: NextFunction) => {
+            this.trackError(err, { req });
+            next(err);
+        };
     }
 }
 

@@ -13,6 +13,16 @@ export interface CollectedData {
     systemData: SystemData;
     trafficRequests: TrafficRequest[];
 
-    errorData?: ErrorData;
-    authData?: AuthData;
+    errorData?: ErrorData | undefined;
+    authData?: AuthData | undefined;
 }
+
+export interface AuthEventData {
+    authData: AuthData;
+}
+
+export interface ErrorEventData {
+    errorData: ErrorData;
+}
+
+export type TelemetryPayload = CollectedData | AuthEventData | ErrorEventData;

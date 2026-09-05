@@ -29,9 +29,16 @@ class QueueManager {
                 return;
             }
 
-            const batch = this.getBatch();
+            if (!this.transport.isConnected()) {
+                return;
+            }
 
-            this.transport.send(batch);
+            try {
+                const batch = this.getBatch();
+                this.transport.send(batch);
+            } catch (error) {
+                console.error("A.R.C.M.A.T.I.C queue manager error:", error);
+            }
 
         }, intervalMs);
     }
@@ -60,6 +67,8 @@ class QueueManager {
             clearInterval(this.interval);
             this.interval = null;
         }
+
+        this.clear();
     }
 
     public size(): number {

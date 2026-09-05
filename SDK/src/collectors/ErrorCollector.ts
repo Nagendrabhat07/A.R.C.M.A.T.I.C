@@ -1,4 +1,5 @@
 import type { ErrorData } from "../types/ErrorData.js";
+import { Sanitizer } from "../utils/Sanitizer.js";
 
 class ErrorCollector {
 
@@ -9,8 +10,8 @@ class ErrorCollector {
 
         return {
             name: error.name,
-            message: error.message,
-            ...(error.stack && { stack: error.stack }),
+            message: Sanitizer.sanitizeString(error.message),
+            ...(error.stack && { stack: Sanitizer.sanitizeString(error.stack) }),
             ...(statusCode && { statusCode }),
             timestamp: Date.now()
         };

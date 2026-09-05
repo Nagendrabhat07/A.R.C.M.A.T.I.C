@@ -14,10 +14,11 @@ class WebSocketTransport {
 
     public connect(
         apiKey: string,
-        projectId: string
+        projectId: string,
+        endpoint: string = "https://api.elien.com"
     ): void {
 
-        this.socket = io("https://api.elien.com", {
+        this.socket = io(endpoint, {
             path: "/v1/stream",
             auth: {
                 apiKey,
@@ -64,12 +65,19 @@ class WebSocketTransport {
             return;
         }
 
-        const message = events.map(event => ({
-            type: "telemetry_update",
-            ...JSON.parse(this.serializer.serialize(event))
-        }));
+        try {
+            const message = events.map(event => ({
+                type: "telemetry_update",
+                ...JSON.parse(this.serializer.serialize(event))
+            }));
 
-        this.socket.emit("telemetry_update", message);
+            this.socket.emit("telemetry_update", message);
+        } catch (error) {
+            console.error(
+                "A.R.C.M.A.T.I.C telemetry serialization error:",
+                error
+            );
+        }
     }
 
     public disconnect(): void {

@@ -1,4 +1,5 @@
 export interface SDKConfig {
-    apiKey: "string",
-    projectId: "string"
+    apiKey: string;
+    projectId: string;
+    endpoint?: string;
 }
