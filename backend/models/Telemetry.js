@@ -7,11 +7,12 @@ const telemetrySchema = new mongoose.Schema({
     path: { type: String }
   },
   security_telemetry: {
-    packet_rate: { type: Number, required: true },
-    cpu_load: { type: Number, required: true },
+    packet_rate: { type: Number, default: 0 },
+    cpu_load: { type: Number, default: 0 },
     sqli_flag: { type: Boolean, default: false }
   }
 }, {
+  strict: false,
   timeseries: {
     timeField: 'timestamp',
     metaField: 'app_id',

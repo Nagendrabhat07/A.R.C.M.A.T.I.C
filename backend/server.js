@@ -15,6 +15,7 @@ const API_KEY = process.env.API_KEY || 'your-secret-project-key';
 const server = http.createServer(app);
 
 const io = new Server(server, {
+  path: '/v1/stream',
   cors: {
     origin: '*',
     methods: ['GET', 'POST']
@@ -27,11 +28,95 @@ mongoose.connect(MONGO_URI)
 
 app.use(express.json());
 
+// --- COMMON TELEMETRY PROCESSING ---
+async function processTelemetry(payload) {
+  const savedLog = await Telemetry.create(payload);
+
+  const mlFeatures = {
+    packet_rate: Number(payload.security_telemetry.packet_rate) || 0,
+    cpu_load: Number(payload.security_telemetry.cpu_load) || 0
+  };
+
+  try {
+    const mlResult = await axios.post(`${ML_SERVICE_URL}/predict`, mlFeatures);
+    
+    if (mlResult.data && mlResult.data.threat === true) {
+      console.log(` THREAT DETECTED on App: ${payload.app_id}!`);
+      
+      // Push live alert to AR Console
+      io.emit('threat_alert', {
+        app_id: payload.app_id,
+        threat: true,
+        metrics: mlFeatures,
+        timestamp: new Date()
+      });
+    }
+  } catch (mlError) {
+    if (mlError.response) {
+      console.error(' Python rejected data. Status:', mlError.response.status);
+    } else if (mlError.request) {
+      console.error(' Could not reach Python ML microservice.');
+    } else {
+      console.error(' Axios Error:', mlError.message);
+    }
+  }
+
+  return savedLog;
+}
+
+// --- WEBSOCKET AUTHENTICATION ---
+io.use((socket, next) => {
+  const auth = socket.handshake.auth;
+  if (!auth || !auth.apiKey || !auth.projectId) {
+    return next(new Error("Authentication error: apiKey and projectId required"));
+  }
+  if (auth.apiKey !== API_KEY) {
+    return next(new Error("Authentication error: Invalid apiKey"));
+  }
+  next();
+});
+
 // --- WEBSOCKET CONNECTION ---
 io.on('connection', (socket) => {
-  console.log(` AR Console Connected: [Socket ID: ${socket.id}]`);
+  const projectId = socket.handshake.auth.projectId;
+  console.log(` SDK Connected via Socket.IO: [Project ID: ${projectId}, Socket ID: ${socket.id}]`);
+  
+  socket.on('telemetry_update', async (payloads) => {
+    if (!Array.isArray(payloads)) {
+      payloads = [payloads];
+    }
+    
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`\n📡 TELEMETRY RECEIVED (Batch size: ${payloads.length})`);
+      payloads.forEach((payload, index) => {
+        const http = payload.http_context || {};
+        const sec = payload.security_telemetry || {};
+        console.log(`--- Event ${index + 1} ---`);
+        console.log(`App: ${payload.app_id || 'unknown'}`);
+        console.log(`Path: ${http.path || 'N/A'}`);
+        console.log(`Method: ${http.method || 'N/A'}`);
+        console.log(`Packet Rate: ${sec.packet_rate ?? 'N/A'}`);
+        console.log(`CPU Load: ${sec.cpu_load ?? 'N/A'}`);
+        console.log(`SQLi: ${sec.sqli_flag ?? 'false'}`);
+      });
+      console.log("----------------------");
+    }
+    
+    for (const payload of payloads) {
+      if (!payload.app_id || !payload.security_telemetry) {
+        console.warn(` Invalid telemetry payload from socket ${socket.id}`);
+        continue;
+      }
+      try {
+        await processTelemetry(payload);
+      } catch (err) {
+        console.error(' Error processing socket telemetry:', err);
+      }
+    }
+  });
+
   socket.on('disconnect', () => {
-    console.log(` AR Console Disconnected: [Socket ID: ${socket.id}]`);
+    console.log(` SDK Disconnected: [Project ID: ${projectId}, Socket ID: ${socket.id}]`);
   });
 });
 
@@ -54,36 +139,7 @@ app.post('/api/v1/telemetry', async (req, res) => {
       return res.status(400).json({ error: 'Invalid payload structure. app_id and security_telemetry are required.' });
     }
 
-    const savedLog = await Telemetry.create(payload);
-
-    const mlFeatures = {
-      packet_rate: Number(payload.security_telemetry.packet_rate) || 0,
-      cpu_load: Number(payload.security_telemetry.cpu_load) || 0
-    };
-
-    try {
-      const mlResult = await axios.post(`${ML_SERVICE_URL}/predict`, mlFeatures);
-      
-      if (mlResult.data && mlResult.data.threat === true) {
-        console.log(` THREAT DETECTED on App: ${payload.app_id}!`);
-        
-        // Push live alert to AR Console
-        io.emit('threat_alert', {
-          app_id: payload.app_id,
-          threat: true,
-          metrics: mlFeatures,
-          timestamp: new Date()
-        });
-      }
-    } catch (mlError) {
-      if (mlError.response) {
-        console.error(' Python rejected data. Status:', mlError.response.status);
-      } else if (mlError.request) {
-        console.error(' Could not reach Python ML microservice.');
-      } else {
-        console.error(' Axios Error:', mlError.message);
-      }
-    }
+    const savedLog = await processTelemetry(payload);
 
     return res.status(200).json({ status: 'success', id: savedLog._id });
   } catch (error) {
