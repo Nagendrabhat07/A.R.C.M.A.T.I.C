@@ -18,8 +18,8 @@ describe("QueueManager", () => {
         const sendSpy = vi.spyOn(transport, "send").mockImplementation(() => {});
 
         const manager = new QueueManager(transport);
-        manager.add({ type: "test1" } as any);
-        manager.add({ type: "test2" } as any);
+        manager.add({ app_id: "test1" } as any);
+        manager.add({ app_id: "test2" } as any);
 
         manager.start(1000);
 
@@ -41,7 +41,7 @@ describe("QueueManager", () => {
         const sendSpy = vi.spyOn(transport, "send").mockImplementation(() => {});
 
         const manager = new QueueManager(transport);
-        manager.add({ type: "test" } as any);
+        manager.add({ app_id: "test" } as any);
         manager.start(1000);
 
         vi.advanceTimersByTime(1000);
@@ -55,7 +55,7 @@ describe("QueueManager", () => {
     it("stops correctly", () => {
         const transport = new WebSocketTransport();
         const manager = new QueueManager(transport);
-        manager.add({ type: "test" } as any);
+        manager.add({ app_id: "test" } as any);
         manager.start(1000);
         manager.stop();
 
@@ -73,8 +73,8 @@ describe("QueueManager", () => {
         });
 
         const manager = new QueueManager(transport);
-        manager.add({ type: "event1" } as any);
-        manager.add({ type: "event2" } as any);
+        manager.add({ app_id: "event1" } as any);
+        manager.add({ app_id: "event2" } as any);
 
         manager.start(1000);
 
@@ -86,8 +86,8 @@ describe("QueueManager", () => {
 
         // Verify order is preserved (event1 should still be at the front)
         const batch = manager.getBatch();
-        expect(batch[0].type).toBe("event1");
-        expect(batch[1].type).toBe("event2");
+        expect(batch[0].app_id).toBe("event1");
+        expect(batch[1].app_id).toBe("event2");
 
         manager.stop();
     });
