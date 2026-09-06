@@ -4,6 +4,9 @@ import ArcmaticSDK from "../dist/core/ArcmaticSDK.js";
 const app = express();
 const port = 3001;
 
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
 // 1. Initialize SDK
 const sdk = new ArcmaticSDK({
     apiKey: "your_secure_randomized_api_key_here",
@@ -13,7 +16,7 @@ const sdk = new ArcmaticSDK({
 
 sdk.init(app);
 
-app.use(express.json());
+
 
 // 2. Simple routes
 app.get("/test", (req, res) => {

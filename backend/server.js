@@ -53,16 +53,16 @@ const mlFeatures = {
 
   try {
     const mlResult = await axios.post(`${ML_SERVICE_URL}/predict`, mlFeatures);
+    const prediction = mlResult.data;
 
-    if (mlResult.data && mlResult.data.threat === true) {
-      console.log(` THREAT DETECTED on App: ${payload.app_id}!`);
+    // Use prediction.attack_detected instead of prediction.threat
+    if (prediction && prediction.attack_detected === true) {
+      console.log(`🚨 THREAT DETECTED [${prediction.attack_type}] on App: ${payload.app_id}!`);
 
       // Push live alert to AR Console
       io.emit('threat_alert', {
         app_id: payload.app_id,
-        threat: true,
-        metrics: mlFeatures,
-        timestamp: new Date()
+        ...prediction
       });
     }
   } catch (mlError) {
