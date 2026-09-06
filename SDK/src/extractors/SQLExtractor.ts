@@ -12,9 +12,7 @@ class SQLExtractor {
             "drop",
             "union",
             "where",
-            "from",
-            "or",
-            "and"
+            "from"
         ];
 
         const lowerInput = input.toLowerCase();
@@ -26,6 +24,12 @@ class SQLExtractor {
             if (regex.test(lowerInput)) {
                 sqlKeywordCount++;
             }
+        }
+
+        // Special handling for 'or' and 'and' to prevent massive false positives
+        const logicalInjectionRegex = /\b(or|and)\b\s+['"\w\d]+\s*[=><]/;
+        if (logicalInjectionRegex.test(lowerInput)) {
+            sqlKeywordCount++;
         }
 
         const specialCharacterCount =

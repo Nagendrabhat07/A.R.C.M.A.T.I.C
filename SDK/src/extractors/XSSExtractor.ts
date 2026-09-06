@@ -7,6 +7,7 @@ class XSSExtractor {
         const xssPatterns = [
             "<script",
             "javascript:",
+            "javascript&",
             "onerror=",
             "onload=",
             "onclick=",

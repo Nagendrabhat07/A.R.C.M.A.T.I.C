@@ -5,7 +5,7 @@ import { Sanitizer } from "../utils/Sanitizer.js";
 class HttpCollector {
     public collect(req: Request): HttpData {
         return {
-            ip: req.ip ?? "unknow",
+            ip: req.ip ?? "unknown",
             method: req.method,
             url: Sanitizer.sanitizeString(req.originalUrl),
             headers: req.headers as Record<string, unknown>,

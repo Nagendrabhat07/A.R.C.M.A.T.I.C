@@ -64,4 +64,31 @@ describe("QueueManager", () => {
         // interval should be cleared, size should be 0 (cleared on stop)
         expect(manager.size()).toBe(0);
     });
+
+    it("puts events back at the front of the queue if send throws an error", () => {
+        const transport = new WebSocketTransport();
+        vi.spyOn(transport, "isConnected").mockReturnValue(true);
+        const sendSpy = vi.spyOn(transport, "send").mockImplementation(() => {
+            throw new Error("Simulated network failure");
+        });
+
+        const manager = new QueueManager(transport);
+        manager.add({ type: "event1" } as any);
+        manager.add({ type: "event2" } as any);
+
+        manager.start(1000);
+
+        // This will attempt to send, throw an error, and put them back
+        vi.advanceTimersByTime(1000);
+
+        expect(sendSpy).toHaveBeenCalledTimes(1);
+        expect(manager.size()).toBe(2);
+
+        // Verify order is preserved (event1 should still be at the front)
+        const batch = manager.getBatch();
+        expect(batch[0].type).toBe("event1");
+        expect(batch[1].type).toBe("event2");
+
+        manager.stop();
+    });
 });
