@@ -42,6 +42,18 @@ class TelemetryBuilder {
             securityTelemetry.sqli_flag = securityTelemetry.hasSqlKeywords;
             delete securityTelemetry.hasSqlKeywords;
         }
+        if ("hasXssPattern" in securityTelemetry) {
+            securityTelemetry.xss_flag = securityTelemetry.hasXssPattern;
+            delete securityTelemetry.hasXssPattern;
+        }
+        if ("hasCommandInjectionPattern" in securityTelemetry) {
+            securityTelemetry.cmd_injection_flag = securityTelemetry.hasCommandInjectionPattern;
+            delete securityTelemetry.hasCommandInjectionPattern;
+        }
+        if ("hasPathTraversalPattern" in securityTelemetry) {
+            securityTelemetry.path_traversal_flag = securityTelemetry.hasPathTraversalPattern;
+            delete securityTelemetry.hasPathTraversalPattern;
+        }
 
         const httpData = "httpData" in collectedData ? collectedData.httpData : undefined;
 

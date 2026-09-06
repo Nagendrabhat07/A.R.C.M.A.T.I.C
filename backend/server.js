@@ -53,10 +53,10 @@ const mlFeatures = {
 
   try {
     const mlResult = await axios.post(`${ML_SERVICE_URL}/predict`, mlFeatures);
-    
+
     if (mlResult.data && mlResult.data.threat === true) {
       console.log(` THREAT DETECTED on App: ${payload.app_id}!`);
-      
+
       // Push live alert to AR Console
       io.emit('threat_alert', {
         app_id: payload.app_id,
@@ -94,12 +94,12 @@ io.use((socket, next) => {
 io.on('connection', (socket) => {
   const projectId = socket.handshake.auth.projectId;
   console.log(` SDK Connected via Socket.IO: [Project ID: ${projectId}, Socket ID: ${socket.id}]`);
-  
+
   socket.on('telemetry_update', async (payloads) => {
     if (!Array.isArray(payloads)) {
       payloads = [payloads];
     }
-    
+
     console.log(`\n📡 TELEMETRY RECEIVED (Batch size: ${payloads.length})`);
     console.log("RAW EVENT PAYLOAD:", JSON.stringify(payloads, null, 2));
     payloads.forEach((payload, index) => {
@@ -112,9 +112,10 @@ io.on('connection', (socket) => {
       console.log(`Packet Rate: ${sec.packet_rate ?? 'N/A'}`);
       console.log(`CPU Load: ${sec.cpu_load ?? 'N/A'}`);
       console.log(`SQLi: ${sec.sqli_flag ?? 'false'}`);
+      console.log(`XSS: ${sec.xss_flag ?? 'false'}`);
     });
     console.log("----------------------");
-    
+
     for (const payload of payloads) {
       if (!payload.app_id || !payload.security_telemetry) {
         console.warn(` Invalid telemetry payload from socket ${socket.id}`);

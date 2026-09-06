@@ -14,6 +14,9 @@ describe("TelemetryBuilder", () => {
         };
         const features = {
             hasSqlKeywords: true,
+            hasXssPattern: true,
+            hasCommandInjectionPattern: true,
+            hasPathTraversalPattern: true,
             sqlKeywordCount: 1,
             uptime: 50,
             cpuCount: 2,
@@ -27,6 +30,9 @@ describe("TelemetryBuilder", () => {
         expect(telemetry.app_id).toBe("test-project");
         expect(telemetry.security_telemetry.sqlKeywordCount).toBe(1);
         expect(telemetry.security_telemetry.sqli_flag).toBe(true);
+        expect(telemetry.security_telemetry.xss_flag).toBe(true);
+        expect(telemetry.security_telemetry.cmd_injection_flag).toBe(true);
+        expect(telemetry.security_telemetry.path_traversal_flag).toBe(true);
         expect(telemetry.security_telemetry.uptime).toBe(50);
         expect(telemetry.security_telemetry.packet_rate).toBeDefined();
 

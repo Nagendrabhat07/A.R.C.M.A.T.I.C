@@ -6,13 +6,17 @@ class PathTraversalExtractor {
 
         const pathPatterns = [
             "../",
-            "..\\"
+            "..\\",
+            "/etc/passwd",
+            "c:\\windows",
+            "boot.ini"
         ];
 
         let pathTraversalPatternCount = 0;
+        const lowerInput = input.toLowerCase();
 
         for (const pattern of pathPatterns) {
-            if (input.includes(pattern)) {
+            if (lowerInput.includes(pattern)) {
                 pathTraversalPatternCount++;
             }
         }

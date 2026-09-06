@@ -39,11 +39,38 @@ class FeatureExtractor {
 
         const authData = "authData" in data ? data.authData : undefined;
 
-        const input = JSON.stringify({
-            url: httpData?.url || "",
-            query: httpData?.query || {},
-            body: httpData?.body || {}
-        });
+        const values: string[] = [];
+
+        if (httpData) {
+            try {
+                values.push(decodeURIComponent(httpData.url));
+            } catch (e) {
+                values.push(httpData.url);
+            }
+
+            const extractValues = (obj: unknown) => {
+                if (typeof obj === "string") {
+                    values.push(obj);
+                } else if (Array.isArray(obj)) {
+                    for (const item of obj) {
+                        extractValues(item);
+                    }
+                } else if (typeof obj === "object" && obj !== null) {
+                    for (const key in obj) {
+                        if (Object.prototype.hasOwnProperty.call(obj, key)) {
+                            extractValues((obj as Record<string, unknown>)[key]);
+                        }
+                    }
+                } else if (typeof obj === "number" || typeof obj === "boolean") {
+                    values.push(String(obj));
+                }
+            };
+
+            extractValues(httpData.query);
+            extractValues(httpData.body);
+        }
+
+        const input = values.join(" ");
 
         const sqlFeatures =
             this.sqlExtractor.extract(input);
@@ -78,14 +105,18 @@ class FeatureExtractor {
             ...trafficFeatures,
 
             ...(runtimeData && {
-                uptime: runtimeData.uptime
+                uptime: runtimeData.uptime,
+                memoryUsage: runtimeData.memoryUsage?.rss,
+                heapUsed: runtimeData.memoryUsage?.heapUsed
             }),
 
             ...(systemData && {
                 cpuCount: systemData.cpuCount,
                 totalMemory: systemData.totalMemory,
                 freeMemory: systemData.freeMemory,
-                cpuUsage: systemData.cpuUsage
+                cpuUsage: systemData.cpuUsage,
+                platform: systemData.platform,
+                architecture: systemData.architecture
             }),
 
             ...(errorData && {

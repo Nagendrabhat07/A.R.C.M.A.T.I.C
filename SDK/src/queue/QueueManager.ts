@@ -41,9 +41,12 @@ class QueueManager {
                 }
             } catch (error) {
                 console.error("A.R.C.M.A.T.I.C queue manager error:", error);
-                // Put the batch back at the front (or back) of the queue if send fails
-                for (const event of batch) {
-                    this.add(event);
+                // Put the batch back at the front of the queue to preserve chronological order
+                for (let i = batch.length - 1; i >= 0; i--) {
+                    const event = batch[i];
+                    if (event) {
+                        this.eventQueue.enqueueFront(event);
+                    }
                 }
             }
 

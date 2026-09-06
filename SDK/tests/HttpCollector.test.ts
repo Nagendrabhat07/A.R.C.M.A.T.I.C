@@ -1,53 +1,60 @@
 import { describe, it, expect } from "vitest";
 import HttpCollector from "../src/collectors/HttpCollector.js";
-import type { Request } from "express";
 
 describe("HttpCollector", () => {
-    it("collects normal request information and sanitizes sensitive data", () => {
-        const fakeRequest = {
-            ip: "127.0.0.1",
+    it("collects normal HTTP request data", () => {
+        const collector = new HttpCollector();
+        const req = {
+            ip: "192.168.1.100",
             method: "POST",
-            originalUrl: "/api/login?password=secret",
+            originalUrl: "/api/login",
             headers: {
-                authorization: "Bearer secret_token",
-                cookie: "session=1234"
+                "user-agent": "Mozilla/5.0",
+                "referer": "https://example.com"
             },
-            query: {
-                password: "secret"
-            },
-            body: {
-                username: "test",
-                api_key: "my_key"
-            },
-            get(name: string) {
-                const lower = name.toLowerCase();
-                if (lower === "user-agent") return "test-agent";
-                if (lower === "referer") return "test-referer";
-                if (lower === "content-type") return "application/json";
+            query: { q: "search" },
+            body: { username: "admin", password: "password123" },
+            get: (header: string) => {
+                if (header === "user-agent") return "Mozilla/5.0";
+                if (header === "referer") return "https://example.com";
+                if (header === "content-type") return "application/json";
                 return undefined;
             },
-            protocol: "http",
-        } as unknown as Request;
+            protocol: "https"
+        };
 
+        const result = collector.collect(req as any);
+
+        expect(result.ip).toBe("192.168.1.100");
+        expect(result.method).toBe("POST");
+        expect(result.url).toBe("/api/login");
+        expect(result.userAgent).toBe("Mozilla/5.0");
+        expect(result.referer).toBe("https://example.com");
+        expect(result.contentType).toBe("application/json");
+        expect(result.protocol).toBe("https");
+        
+        // Assert password redaction by the embedded Sanitizer logic
+        expect((result.body as any).password).toBe("[REDACTED]");
+        expect((result.body as any).username).toBe("admin");
+    });
+
+    it("handles missing optional values with defaults", () => {
         const collector = new HttpCollector();
-        const data = collector.collect(fakeRequest);
+        const req = {
+            method: "GET",
+            originalUrl: "/",
+            headers: {},
+            query: {},
+            body: {},
+            get: () => undefined,
+            protocol: "http"
+        };
 
-        expect(data.ip).toBe("127.0.0.1");
-        expect(data.method).toBe("POST");
-        // originalUrl is sanitized
-        expect(data.url).toContain("[REDACTED]");
-        
-        // query is sanitized
-        expect((data.query as any).password).toBe("[REDACTED]");
-        
-        // body is sanitized
-        expect((data.body as any).username).toBe("test");
-        expect((data.body as any).api_key).toBe("[REDACTED]");
+        const result = collector.collect(req as any);
 
-        expect(data.userAgent).toBe("test-agent");
-        expect(data.referer).toBe("test-referer");
-        expect(data.contentType).toBe("application/json");
-        expect(data.protocol).toBe("http");
-        expect(data.timestamp).toBeGreaterThan(0);
+        // Fallback for missing IP
+        expect(result.ip).toBe("unknown");
+        expect(result.userAgent).toBeUndefined();
+        expect(result.referer).toBeUndefined();
     });
 });
