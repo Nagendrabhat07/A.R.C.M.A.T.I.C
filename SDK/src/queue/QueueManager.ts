@@ -33,11 +33,18 @@ class QueueManager {
                 return;
             }
 
+            let batch: TelemetryEvent[] = [];
             try {
-                const batch = this.getBatch();
-                this.transport.send(batch);
+                batch = this.getBatch();
+                if (batch.length > 0) {
+                    this.transport.send(batch);
+                }
             } catch (error) {
                 console.error("A.R.C.M.A.T.I.C queue manager error:", error);
+                // Put the batch back at the front (or back) of the queue if send fails
+                for (const event of batch) {
+                    this.add(event);
+                }
             }
 
         }, intervalMs);

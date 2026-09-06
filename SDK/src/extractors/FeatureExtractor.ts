@@ -84,7 +84,8 @@ class FeatureExtractor {
             ...(systemData && {
                 cpuCount: systemData.cpuCount,
                 totalMemory: systemData.totalMemory,
-                freeMemory: systemData.freeMemory
+                freeMemory: systemData.freeMemory,
+                cpuUsage: systemData.cpuUsage
             }),
 
             ...(errorData && {

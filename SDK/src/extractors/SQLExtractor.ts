@@ -12,7 +12,9 @@ class SQLExtractor {
             "drop",
             "union",
             "where",
-            "from"
+            "from",
+            "or",
+            "and"
         ];
 
         const lowerInput = input.toLowerCase();
@@ -20,7 +22,8 @@ class SQLExtractor {
         let sqlKeywordCount = 0;
 
         for (const keyword of sqlKeywords) {
-            if (lowerInput.includes(keyword)) {
+            const regex = new RegExp(`\\b${keyword}\\b`);
+            if (regex.test(lowerInput)) {
                 sqlKeywordCount++;
             }
         }

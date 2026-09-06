@@ -44,4 +44,31 @@ describe("FeatureExtractor", () => {
         expect(features.sqlKeywordCount).toBeDefined();
         expect(features.uptime).toBeUndefined();
     });
+
+    it("correctly identifies harmless SQLi string as having SQL keywords", () => {
+        const extractor = new FeatureExtractor();
+        const features = extractor.extract({
+            httpData: {
+                query: { username: "' OR '1'='1" },
+                headers: {}
+            }
+        } as any);
+        
+        expect(features.hasSqlKeywords).toBe(true);
+        expect(features.sqlKeywordCount).toBeGreaterThan(0);
+        expect(features.specialCharacterCount).toBeGreaterThan(0);
+    });
+
+    it("does NOT incorrectly flag normal text such as 'hello' as SQL keywords", () => {
+        const extractor = new FeatureExtractor();
+        const features = extractor.extract({
+            httpData: {
+                query: { message: "hello" },
+                headers: {}
+            }
+        } as any);
+        
+        expect(features.hasSqlKeywords).toBe(false);
+        expect(features.sqlKeywordCount).toBe(0);
+    });
 });

@@ -58,7 +58,7 @@ class WebSocketTransport {
             console.warn(
                 "WebSocket is not connected. Telemetry not sent."
             );
-            return;
+            throw new Error("WebSocket disconnected during send");
         }
 
         if (events.length === 0) {

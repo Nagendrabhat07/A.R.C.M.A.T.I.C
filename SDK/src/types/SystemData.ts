@@ -5,4 +5,5 @@ export interface SystemData {
     cpuCount: number;
     totalMemory: number;
     freeMemory: number;
+    cpuUsage: number;
 }

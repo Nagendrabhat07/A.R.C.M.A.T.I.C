@@ -86,21 +86,19 @@ io.on('connection', (socket) => {
       payloads = [payloads];
     }
     
-    if (process.env.NODE_ENV === 'development') {
-      console.log(`\n📡 TELEMETRY RECEIVED (Batch size: ${payloads.length})`);
-      payloads.forEach((payload, index) => {
-        const http = payload.http_context || {};
-        const sec = payload.security_telemetry || {};
-        console.log(`--- Event ${index + 1} ---`);
-        console.log(`App: ${payload.app_id || 'unknown'}`);
-        console.log(`Path: ${http.path || 'N/A'}`);
-        console.log(`Method: ${http.method || 'N/A'}`);
-        console.log(`Packet Rate: ${sec.packet_rate ?? 'N/A'}`);
-        console.log(`CPU Load: ${sec.cpu_load ?? 'N/A'}`);
-        console.log(`SQLi: ${sec.sqli_flag ?? 'false'}`);
-      });
-      console.log("----------------------");
-    }
+    console.log(`\n📡 TELEMETRY RECEIVED (Batch size: ${payloads.length})`);
+    payloads.forEach((payload, index) => {
+      const http = payload.http_context || {};
+      const sec = payload.security_telemetry || {};
+      console.log(`--- Event ${index + 1} ---`);
+      console.log(`App: ${payload.app_id || 'unknown'}`);
+      console.log(`Path: ${http.path || 'N/A'}`);
+      console.log(`Method: ${http.method || 'N/A'}`);
+      console.log(`Packet Rate: ${sec.packet_rate ?? 'N/A'}`);
+      console.log(`CPU Load: ${sec.cpu_load ?? 'N/A'}`);
+      console.log(`SQLi: ${sec.sqli_flag ?? 'false'}`);
+    });
+    console.log("----------------------");
     
     for (const payload of payloads) {
       if (!payload.app_id || !payload.security_telemetry) {
