@@ -6,7 +6,7 @@ const port = 3001;
 
 // 1. Initialize SDK
 const sdk = new ArcmaticSDK({
-    apiKey: "your-secret-project-key",
+    apiKey: "your_secure_randomized_api_key_here",
     projectId: "demo-project-01",
     endpoint: "http://localhost:3000"
 });
