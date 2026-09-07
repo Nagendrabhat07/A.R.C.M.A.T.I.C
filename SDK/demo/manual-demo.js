@@ -14,7 +14,6 @@ const sdk = new ArcmaticSDK({
 sdk.init(app);
 
 app.use(express.json());
-
 // 2. Simple routes
 app.get("/test", (req, res) => {
     res.json({ message: "GET /test successful", query: req.query });
