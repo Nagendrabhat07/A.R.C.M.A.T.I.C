@@ -8,9 +8,9 @@ const Telemetry = require('./models/Telemetry');
 
 const app = express();
 const port = process.env.PORT || 3000;
-const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/arcmatic';
+const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://Prateek09:dLHEc1rmU3QvGbaz@cluster0.8wq965x.mongodb.net';
 const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000';
-const API_KEY = process.env.API_KEY || 'your-secret-project-key';
+const API_KEY = process.env.API_KEY || 'your_secure_randomized_api_key_here';
 
 const server = http.createServer(app);
 
@@ -28,27 +28,41 @@ mongoose.connect(MONGO_URI)
 
 app.use(express.json());
 
+
 // --- COMMON TELEMETRY PROCESSING ---
 async function processTelemetry(payload) {
   const savedLog = await Telemetry.create(payload);
+const sec = payload.security_telemetry || {};
 
-  const mlFeatures = {
-    packet_rate: Number(payload.security_telemetry.packet_rate) || 0,
-    cpu_load: Number(payload.security_telemetry.cpu_load) || 0
-  };
+const mlFeatures = {
+  packet_rate: Number(sec.packet_rate) || 0,
+  cpu_load: Number(sec.cpu_load) || 0,
+  sqli_flag: sec.sqli_flag ? 1 : 0,
+  xss_flag: sec.hasXssPattern ? 1 : 0,
+  cmd_injection_flag: sec.hasCommandInjectionPattern ? 1 : 0,
+  path_traversal_flag: sec.hasPathTraversalPattern ? 1 : 0,
+  sqlKeywordCount: Number(sec.sqlKeywordCount) || 0,
+  xssPatternCount: Number(sec.xssPatternCount) || 0,
+  commandInjectionPatternCount: Number(sec.commandInjectionPatternCount) || 0,
+  pathTraversalPatternCount: Number(sec.pathTraversalPatternCount) || 0,
+  specialCharacterCount: Number(sec.specialCharacterCount) || 0,
+  payloadLength: Number(sec.payloadLength) || 0,
+  digitCount: Number(sec.digitCount) || 0,
+  whitespaceCount: Number(sec.whitespaceCount) || 0
+};
 
   try {
     const mlResult = await axios.post(`${ML_SERVICE_URL}/predict`, mlFeatures);
+    const prediction = mlResult.data;
 
-    if (mlResult.data && mlResult.data.threat === true) {
-      console.log(` THREAT DETECTED on App: ${payload.app_id}!`);
+    // Use prediction.attack_detected instead of prediction.threat
+    if (prediction && prediction.attack_detected === true) {
+      console.log(`🚨 THREAT DETECTED [${prediction.attack_type}] on App: ${payload.app_id}!`);
 
       // Push live alert to AR Console
       io.emit('threat_alert', {
         app_id: payload.app_id,
-        threat: true,
-        metrics: mlFeatures,
-        timestamp: new Date()
+        ...prediction
       });
     }
   } catch (mlError) {
@@ -87,6 +101,7 @@ io.on('connection', (socket) => {
     }
 
     console.log(`\n📡 TELEMETRY RECEIVED (Batch size: ${payloads.length})`);
+    console.log("RAW EVENT PAYLOAD:", JSON.stringify(payloads, null, 2));
     payloads.forEach((payload, index) => {
       const http = payload.http_context || {};
       const sec = payload.security_telemetry || {};
@@ -133,14 +148,48 @@ app.use((req, res, next) => {
 app.post('/api/v1/telemetry', async (req, res) => {
   try {
     const payload = req.body;
-
     if (!payload.app_id || !payload.security_telemetry) {
-      return res.status(400).json({ error: 'Invalid payload structure. app_id and security_telemetry are required.' });
+      return res.status(400).json({ error: 'Invalid payload structure.' });
     }
 
-    const savedLog = await processTelemetry(payload);
+    console.log("RAW SDK TELEMETRY:", JSON.stringify(payload.security_telemetry, null, 2));
 
-    return res.status(200).json({ status: 'success', id: savedLog._id });
+    const sec = payload.security_telemetry;
+    
+    const mlFeatures = {
+      packet_rate: Number(sec.packet_rate) || 0,
+      cpu_load: Number(sec.cpu_load) || 0,
+      sqli_flag: Number(sec.sqli_flag) || 0,
+      xss_flag: Number(sec.xss_flag) || 0,
+      cmd_injection_flag: Number(sec.cmd_injection_flag) || 0,
+      path_traversal_flag: Number(sec.path_traversal_flag) || 0,
+      sqlKeywordCount: Number(sec.sqlKeywordCount) || 0,
+      xssPatternCount: Number(sec.xssPatternCount) || 0,
+      commandInjectionPatternCount: Number(sec.commandInjectionPatternCount) || 0,
+      pathTraversalPatternCount: Number(sec.pathTraversalPatternCount) || 0,
+      specialCharacterCount: Number(sec.specialCharacterCount) || 0,
+      payloadLength: Number(sec.payloadLength) || 0,
+      digitCount: Number(sec.digitCount) || 0,
+      whitespaceCount: Number(sec.whitespaceCount) || 0
+    };
+
+    try {
+      const mlResult = await axios.post(`${ML_SERVICE_URL}/predict`, mlFeatures);
+      const prediction = mlResult.data;
+      
+      if (prediction && prediction.attack_detected === true) {
+        console.log(`🚨 THREAT DETECTED [${prediction.attack_type}] on App: ${payload.app_id}!`);
+        
+        io.emit('threat_alert', {
+          app_id: payload.app_id,
+          ...prediction
+        });
+      }
+    } catch (mlError) {
+       console.error('ML Inference Error:', mlError.message);
+    }
+
+    return res.status(200).json({ status: 'success' });
   } catch (error) {
     console.error('Gateway Error:', error);
     return res.status(500).json({ error: 'Internal Gateway Error' });

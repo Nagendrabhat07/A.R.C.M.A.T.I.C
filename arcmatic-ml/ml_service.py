@@ -1,41 +1,81 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
 import joblib
-import pandas as pd # Needed to format the data for XGBoost
+import pandas as pd
+import numpy as np
+from datetime import datetime, timezone
 
 app = FastAPI()
 
-# 1. LOAD THE REAL MODEL INTO RAM
-model = joblib.load("xgboost_threat_model.joblib")
-print("SUCCESS: Real XGBoost Model loaded and ready!")
+# Load the compiled binaries
+model = joblib.load("xgboost_appsec_multiclass.joblib")
+encoder = joblib.load("label_encoder.joblib")
+pca = joblib.load("spatial_pca.joblib")
+print("✅ A.R.C.M.A.T.I.C. Advanced AppSec Models Loaded!")
 
+features = [
+    'packet_rate', 'cpu_load', 'sqli_flag', 'xss_flag', 
+    'cmd_injection_flag', 'path_traversal_flag', 'sqlKeywordCount', 
+    'xssPatternCount', 'commandInjectionPatternCount', 'pathTraversalPatternCount', 
+    'specialCharacterCount', 'payloadLength', 'digitCount', 'whitespaceCount'
+]
+
+# Strict validation schema
 class MLFeatures(BaseModel):
-    packet_rate: float
-    cpu_load: float
+    packet_rate: float = 0.0
+    cpu_load: float = 0.0
+    sqli_flag: int = 0
+    xss_flag: int = 0
+    cmd_injection_flag: int = 0
+    path_traversal_flag: int = 0
+    sqlKeywordCount: float = 0.0
+    xssPatternCount: float = 0.0
+    commandInjectionPatternCount: float = 0.0
+    pathTraversalPatternCount: float = 0.0
+    specialCharacterCount: float = 0.0
+    payloadLength: float = 0.0
+    digitCount: float = 0.0
+    whitespaceCount: float = 0.0
 
-# --- HEALTH CHECK ROUTE ---
 @app.get("/health")
 async def check_health():
-    return {"status": "online", "service": "A.R.C.M.A.T.I.C ML Brain"}
+    return {"status": "online"}
 
 @app.post("/predict")
 async def predict_threat(data: MLFeatures):
-    print(f"Received features from Node: Packet Rate={data.packet_rate}, CPU={data.cpu_load}", flush=True)
-    # 2. FORMAT DATA EXACTLY HOW THE MODEL WAS TRAINED
-    # We used Pandas DataFrame with specific column names during training,
-    # so we must give it exactly that same format during prediction.
-    features_df = pd.DataFrame([{
-        'packet_rate': data.packet_rate, 
-        'cpu_load': data.cpu_load
-    }])
+    input_df = pd.DataFrame([data.dict()], columns=features)
     
-    # 3. MAKE THE PREDICTION
-    # .predict() outputs an array like [1] or [0]
-    prediction = model.predict(features_df)
+    spatial_coords = pca.transform(input_df)[0]
+    probabilities = model.predict_proba(input_df)[0]
+    top_index = np.argmax(probabilities)
+    confidence = float(probabilities[top_index])
+    attack_type = encoder.inverse_transform([top_index])[0]
     
-    # Convert numpy output to standard Python boolean
-    is_threat_detected = bool(prediction[0] == 1)
+    severity = "LOW"
+    if confidence >= 0.80:
+        severity = "CRITICAL"
+    elif confidence >= 0.50:
+        severity = "HIGH"
+        
+    importances = model.feature_importances_
+    weighted_impacts = importances * input_df.iloc[0].values
+    top_driver_indices = np.argsort(weighted_impacts)[-2:][::-1]
     
+    top_drivers = [
+        {"feature": features[i], "impact": round(float(weighted_impacts[i]), 2)}
+        for i in top_driver_indices if weighted_impacts[i] > 0
+    ]
+
     return {
-        "threat": is_threat_detected
+        "attack_detected": bool(attack_type != 'BENIGN'),
+        "attack_type": attack_type,
+        "confidence": round(confidence, 2),
+        "severity": severity if attack_type != 'BENIGN' else "NONE",
+        "visual_spatial_vector": {
+            "x": round(float(spatial_coords[0]), 2),
+            "y": round(float(spatial_coords[1]), 2),
+            "z": round(float(spatial_coords[2]), 2)
+        },
+        "top_drivers": top_drivers,
+        "timestamp": datetime.now(timezone.utc).isoformat()
     }
