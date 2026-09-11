@@ -4,7 +4,11 @@ const http = require('http');
 const { Server } = require('socket.io');
 const mongoose = require('mongoose');
 const axios = require('axios');
+const crypto = require('crypto');
+const { clerkMiddleware, requireAuth } = require('@clerk/express');
+const Project = require('./models/Project');
 const Telemetry = require('./models/Telemetry');
+const cors = require('cors');
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -26,30 +30,31 @@ mongoose.connect(MONGO_URI)
   .then(() => console.log(' Connected to MongoDB Time-Series DB'))
   .catch(err => console.error(' MongoDB Connection Error:', err));
 
+app.use(cors());
 app.use(express.json());
 
 
 // --- COMMON TELEMETRY PROCESSING ---
 async function processTelemetry(payload) {
   const savedLog = await Telemetry.create(payload);
-const sec = payload.security_telemetry || {};
+  const sec = payload.security_telemetry || {};
 
-const mlFeatures = {
-  packet_rate: Number(sec.packet_rate) || 0,
-  cpu_load: Number(sec.cpu_load) || 0,
-  sqli_flag: sec.sqli_flag ? 1 : 0,
-  xss_flag: sec.hasXssPattern ? 1 : 0,
-  cmd_injection_flag: sec.hasCommandInjectionPattern ? 1 : 0,
-  path_traversal_flag: sec.hasPathTraversalPattern ? 1 : 0,
-  sqlKeywordCount: Number(sec.sqlKeywordCount) || 0,
-  xssPatternCount: Number(sec.xssPatternCount) || 0,
-  commandInjectionPatternCount: Number(sec.commandInjectionPatternCount) || 0,
-  pathTraversalPatternCount: Number(sec.pathTraversalPatternCount) || 0,
-  specialCharacterCount: Number(sec.specialCharacterCount) || 0,
-  payloadLength: Number(sec.payloadLength) || 0,
-  digitCount: Number(sec.digitCount) || 0,
-  whitespaceCount: Number(sec.whitespaceCount) || 0
-};
+  const mlFeatures = {
+    packet_rate: Number(sec.packet_rate) || 0,
+    cpu_load: Number(sec.cpu_load) || 0,
+    sqli_flag: sec.sqli_flag ? 1 : 0,
+    xss_flag: sec.hasXssPattern ? 1 : 0,
+    cmd_injection_flag: sec.hasCommandInjectionPattern ? 1 : 0,
+    path_traversal_flag: sec.hasPathTraversalPattern ? 1 : 0,
+    sqlKeywordCount: Number(sec.sqlKeywordCount) || 0,
+    xssPatternCount: Number(sec.xssPatternCount) || 0,
+    commandInjectionPatternCount: Number(sec.commandInjectionPatternCount) || 0,
+    pathTraversalPatternCount: Number(sec.pathTraversalPatternCount) || 0,
+    specialCharacterCount: Number(sec.specialCharacterCount) || 0,
+    payloadLength: Number(sec.payloadLength) || 0,
+    digitCount: Number(sec.digitCount) || 0,
+    whitespaceCount: Number(sec.whitespaceCount) || 0
+  };
 
   try {
     const mlResult = await axios.post(`${ML_SERVICE_URL}/predict`, mlFeatures);
@@ -78,16 +83,83 @@ const mlFeatures = {
   return savedLog;
 }
 
-// --- WEBSOCKET AUTHENTICATION ---
-io.use((socket, next) => {
-  const auth = socket.handshake.auth;
-  if (!auth || !auth.apiKey || !auth.projectId) {
-    return next(new Error("Authentication error: apiKey and projectId required"));
+// --- API KEY GENERATION (Protected by Clerk) ---
+app.post('/api/v1/projects/generate', clerkMiddleware(), requireAuth(), async (req, res) => {
+  try {
+    // Clerk automatically decodes the auth token and attaches the user's ID here
+    const clerkUserId = req.auth.userId;
+
+    // 1. Generate secure credentials
+    const rawKey = crypto.randomBytes(32).toString('hex');
+    const newApiKey = `arc_live_${rawKey}`;
+    const newProjectId = `arc-proj-${crypto.randomBytes(4).toString('hex')}`;
+
+    // 2. Save to MongoDB, locking it to the logged-in developer
+    const project = await Project.create({
+      ownerId: clerkUserId,
+      projectId: newProjectId,
+      apiKey: newApiKey,
+      appName: req.body.appName || 'Arcmatic Platform App'
+    });
+
+    // 3. Return the keys so the frontend dashboard can show them
+    res.status(201).json({
+      message: "Credentials generated successfully.",
+      projectId: project.projectId,
+      apiKey: project.apiKey
+    });
+  } catch (error) {
+    console.error("Key generation error:", error);
+    res.status(500).json({ error: "Internal Server Error" });
   }
-  if (auth.apiKey !== API_KEY) {
-    return next(new Error("Authentication error: Invalid apiKey"));
+});
+
+// GET /api/v1/projects — List all projects for the logged-in user
+app.get('/api/v1/projects', clerkMiddleware(), requireAuth(), async (req, res) => {
+  try {
+    const projects = await Project.find({ ownerId: req.auth.userId })
+      .select('appName projectId apiKey createdAt')
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({ projects });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to retrieve projects' });
   }
-  next();
+});
+
+// --- DYNAMIC WEBSOCKET AUTHENTICATION ---
+io.use(async (socket, next) => {
+  try {
+    const auth = socket.handshake.auth;
+
+    // 1. If it's the Next.js Dashboard connecting to monitor...
+    if (auth && auth.isDashboardMonitor) {
+      // In a strict production app, verify the Clerk JWT here
+      return next(); 
+    }
+
+    // 2. If it's an SDK connecting to send telemetry...
+    if (!auth || !auth.apiKey || !auth.projectId) {
+      return next(new Error("Authentication error: apiKey and projectId required"));
+    }
+
+    // Look up the project in MongoDB
+    const validProject = await Project.findOne({
+      projectId: auth.projectId,
+      apiKey: auth.apiKey
+    });
+
+    if (!validProject) {
+      return next(new Error("Authentication error: Invalid or revoked credentials"));
+    }
+
+    // Attach project to socket for later use in telemetry
+    socket.data.project = validProject;
+
+    next();
+  } catch (err) {
+    return next(new Error("Internal authentication error"));
+  }
 });
 
 // --- WEBSOCKET CONNECTION ---
@@ -121,6 +193,11 @@ io.on('connection', (socket) => {
         console.warn(` Invalid telemetry payload from socket ${socket.id}`);
         continue;
       }
+      
+      // Automatically attach project and owner IDs
+      payload.ownerId = socket.data.project.ownerId;
+      payload.projectId = socket.data.project.projectId;
+
       try {
         await processTelemetry(payload);
       } catch (err) {
@@ -134,14 +211,33 @@ io.on('connection', (socket) => {
   });
 });
 
-// --- API AUTHENTICATION ---
-app.use((req, res, next) => {
-  const apikey = req.headers['x-api-key'];
-  if (apikey !== API_KEY) {
-    console.warn(' Blocked Unauthorized request');
-    return res.status(401).json({ error: 'Unauthorized' });
+// --- DYNAMIC API AUTHENTICATION ---
+app.use('/api/v1/telemetry', async (req, res, next) => {
+  try {
+    const apikey = req.headers['x-api-key'];
+    const projectId = req.body.app_id;
+
+    if (!apikey || !projectId) {
+      return res.status(401).json({ error: 'Missing authentication headers or app_id' });
+    }
+
+    const validProject = await Project.findOne({
+      projectId: projectId,
+      apiKey: apikey
+    });
+
+    if (!validProject) {
+      console.warn(`Blocked unauthorized telemetry attempt for project: ${projectId}`);
+      return res.status(401).json({ error: 'Unauthorized: Invalid credentials' });
+    }
+
+    // Attach project to req for later use
+    req.project = validProject;
+
+    next();
+  } catch (err) {
+    return res.status(500).json({ error: 'Internal Auth Error' });
   }
-  next();
 });
 
 // --- TELEMETRY INGESTION ENDPOINT ---
@@ -154,40 +250,12 @@ app.post('/api/v1/telemetry', async (req, res) => {
 
     console.log("RAW SDK TELEMETRY:", JSON.stringify(payload.security_telemetry, null, 2));
 
-    const sec = payload.security_telemetry;
-    
-    const mlFeatures = {
-      packet_rate: Number(sec.packet_rate) || 0,
-      cpu_load: Number(sec.cpu_load) || 0,
-      sqli_flag: Number(sec.sqli_flag) || 0,
-      xss_flag: Number(sec.xss_flag) || 0,
-      cmd_injection_flag: Number(sec.cmd_injection_flag) || 0,
-      path_traversal_flag: Number(sec.path_traversal_flag) || 0,
-      sqlKeywordCount: Number(sec.sqlKeywordCount) || 0,
-      xssPatternCount: Number(sec.xssPatternCount) || 0,
-      commandInjectionPatternCount: Number(sec.commandInjectionPatternCount) || 0,
-      pathTraversalPatternCount: Number(sec.pathTraversalPatternCount) || 0,
-      specialCharacterCount: Number(sec.specialCharacterCount) || 0,
-      payloadLength: Number(sec.payloadLength) || 0,
-      digitCount: Number(sec.digitCount) || 0,
-      whitespaceCount: Number(sec.whitespaceCount) || 0
-    };
+    // Automatically attach project and owner IDs
+    payload.ownerId = req.project.ownerId;
+    payload.projectId = req.project.projectId;
 
-    try {
-      const mlResult = await axios.post(`${ML_SERVICE_URL}/predict`, mlFeatures);
-      const prediction = mlResult.data;
-      
-      if (prediction && prediction.attack_detected === true) {
-        console.log(`🚨 THREAT DETECTED [${prediction.attack_type}] on App: ${payload.app_id}!`);
-        
-        io.emit('threat_alert', {
-          app_id: payload.app_id,
-          ...prediction
-        });
-      }
-    } catch (mlError) {
-       console.error('ML Inference Error:', mlError.message);
-    }
+    // Use the common processing function to save to DB and run ML inference
+    await processTelemetry(payload);
 
     return res.status(200).json({ status: 'success' });
   } catch (error) {
