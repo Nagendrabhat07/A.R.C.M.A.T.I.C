@@ -11,7 +11,7 @@ app.use(express.urlencoded({ extended: true }));
 const sdk = new ArcmaticSDK({
     apiKey: "your_secure_randomized_api_key_here",
     projectId: "demo-project-01",
-    endpoint: "http://localhost:3000"
+    endpoint: "http://localhost:5000"
 });
 
 sdk.init(app);
