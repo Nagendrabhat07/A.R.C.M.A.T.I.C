@@ -16,12 +16,12 @@ const sdk = new ArcmaticSDK({
 
 sdk.init(app);
 
-<<<<<<< HEAD
+
 app.use(express.json());
-=======
 
 
->>>>>>> 5f22739eacbcf86fdf032cb2c27cda927e622995
+
+
 // 2. Simple routes
 app.get("/test", (req, res) => {
     res.json({ message: "GET /test successful", query: req.query });
@@ -87,9 +87,9 @@ Press Ctrl+C to stop.
 // 4. Graceful Shutdown
 function handleShutdown(signal) {
     console.log(`\nReceived ${signal}. Shutting down gracefully...`);
-    
+
     sdk.shutdown();
-    
+
     server.close(() => {
         console.log("Express server closed.");
         console.log("A.R.C.M.A.T.I.C Manual Demo stopped cleanly.");
