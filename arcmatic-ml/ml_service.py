@@ -43,7 +43,7 @@ async def check_health():
 
 @app.post("/predict")
 async def predict_threat(data: MLFeatures):
-    input_df = pd.DataFrame([data.dict()], columns=features)
+    input_df = pd.DataFrame([data.model_dump()], columns=features)
     
     spatial_coords = pca.transform(input_df)[0]
     probabilities = model.predict_proba(input_df)[0]

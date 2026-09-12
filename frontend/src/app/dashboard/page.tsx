@@ -33,7 +33,8 @@ export default function Dashboard() {
   const fetchProjects = async () => {
     try {
       const token = await getToken();
-      const res = await fetch("http://localhost:5000/api/v1/projects", {
+      const API_URL = process.env.NEXT_PUBLIC_API_URL;
+      const res = await fetch(`${API_URL}/api/v1/projects`, {
         headers: {
           "Authorization": `Bearer ${token}`
         }
@@ -62,7 +63,8 @@ export default function Dashboard() {
     setIsCreating(true);
     try {
       const token = await getToken();
-      const res = await fetch("http://localhost:5000/api/v1/projects/generate", {
+      const API_URL = process.env.NEXT_PUBLIC_API_URL;
+      const res = await fetch(`${API_URL}/api/v1/projects/generate`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -90,7 +92,8 @@ export default function Dashboard() {
     setAlerts([]);
 
     if (activeProject) {
-      socketRef.current = io("http://localhost:5000", {
+      const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+      socketRef.current = io(API_URL, {
         path: "/v1/stream",
         auth: {
           isDashboardMonitor: true, 

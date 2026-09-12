@@ -5,23 +5,25 @@ const { Server } = require('socket.io');
 const mongoose = require('mongoose');
 const axios = require('axios');
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
+const rateLimit = require('express-rate-limit');
 const { clerkMiddleware, requireAuth } = require('@clerk/express');
 const Project = require('./models/Project');
 const Telemetry = require('./models/Telemetry');
 const cors = require('cors');
 
 const app = express();
-const port = process.env.PORT || 3000;
-const MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://Prateek09:dLHEc1rmU3QvGbaz@cluster0.8wq965x.mongodb.net';
-const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000';
-const API_KEY = process.env.API_KEY || 'your_secure_randomized_api_key_here';
+const port = process.env.PORT || 5000;
+const MONGO_URI = process.env.MONGO_URI;
+if (!MONGO_URI) throw new Error("MONGO_URI is required in the environment variables.");
+const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://ml-service:8000';
 
 const server = http.createServer(app);
 
 const io = new Server(server, {
   path: '/v1/stream',
   cors: {
-    origin: '*',
+    origin: process.env.FRONTEND_URL || '*',
     methods: ['GET', 'POST']
   }
 });
@@ -30,7 +32,7 @@ mongoose.connect(MONGO_URI)
   .then(() => console.log(' Connected to MongoDB Time-Series DB'))
   .catch(err => console.error(' MongoDB Connection Error:', err));
 
-app.use(cors());
+app.use(cors({ origin: process.env.FRONTEND_URL || '*' }));
 app.use(express.json());
 
 
@@ -43,9 +45,9 @@ async function processTelemetry(payload) {
     packet_rate: Number(sec.packet_rate) || 0,
     cpu_load: Number(sec.cpu_load) || 0,
     sqli_flag: sec.sqli_flag ? 1 : 0,
-    xss_flag: sec.hasXssPattern ? 1 : 0,
-    cmd_injection_flag: sec.hasCommandInjectionPattern ? 1 : 0,
-    path_traversal_flag: sec.hasPathTraversalPattern ? 1 : 0,
+    xss_flag: sec.xss_flag ? 1 : 0,
+    cmd_injection_flag: sec.cmd_injection_flag ? 1 : 0,
+    path_traversal_flag: sec.path_traversal_flag ? 1 : 0,
     sqlKeywordCount: Number(sec.sqlKeywordCount) || 0,
     xssPatternCount: Number(sec.xssPatternCount) || 0,
     commandInjectionPatternCount: Number(sec.commandInjectionPatternCount) || 0,
@@ -65,7 +67,7 @@ async function processTelemetry(payload) {
       console.log(`🚨 THREAT DETECTED [${prediction.attack_type}] on App: ${payload.app_id}!`);
 
       // Push live alert to AR Console
-      io.emit('threat_alert', {
+      io.to(payload.projectId).emit('threat_alert', {
         app_id: payload.app_id,
         ...prediction
       });
@@ -94,11 +96,13 @@ app.post('/api/v1/projects/generate', clerkMiddleware(), requireAuth(), async (r
     const newApiKey = `arc_live_${rawKey}`;
     const newProjectId = `arc-proj-${crypto.randomBytes(4).toString('hex')}`;
 
+    const hashedApiKey = await bcrypt.hash(newApiKey, 10);
+
     // 2. Save to MongoDB, locking it to the logged-in developer
     const project = await Project.create({
       ownerId: clerkUserId,
       projectId: newProjectId,
-      apiKey: newApiKey,
+      apiKey: hashedApiKey,
       appName: req.body.appName || 'Arcmatic Platform App'
     });
 
@@ -106,7 +110,7 @@ app.post('/api/v1/projects/generate', clerkMiddleware(), requireAuth(), async (r
     res.status(201).json({
       message: "Credentials generated successfully.",
       projectId: project.projectId,
-      apiKey: project.apiKey
+      apiKey: newApiKey
     });
   } catch (error) {
     console.error("Key generation error:", error);
@@ -134,7 +138,11 @@ io.use(async (socket, next) => {
 
     // 1. If it's the Next.js Dashboard connecting to monitor...
     if (auth && auth.isDashboardMonitor) {
+      if (!auth.projectId) {
+        return next(new Error("Authentication error: projectId required for dashboard"));
+      }
       // In a strict production app, verify the Clerk JWT here
+      socket.join(auth.projectId);
       return next(); 
     }
 
@@ -144,16 +152,14 @@ io.use(async (socket, next) => {
     }
 
     // Look up the project in MongoDB
-    const validProject = await Project.findOne({
-      projectId: auth.projectId,
-      apiKey: auth.apiKey
-    });
+    const validProject = await Project.findOne({ projectId: auth.projectId });
 
-    if (!validProject) {
+    if (!validProject || !(await bcrypt.compare(auth.apiKey, validProject.apiKey))) {
       return next(new Error("Authentication error: Invalid or revoked credentials"));
     }
 
     // Attach project to socket for later use in telemetry
+    socket.join(auth.projectId);
     socket.data.project = validProject;
 
     next();
@@ -221,12 +227,9 @@ app.use('/api/v1/telemetry', async (req, res, next) => {
       return res.status(401).json({ error: 'Missing authentication headers or app_id' });
     }
 
-    const validProject = await Project.findOne({
-      projectId: projectId,
-      apiKey: apikey
-    });
+    const validProject = await Project.findOne({ projectId: projectId });
 
-    if (!validProject) {
+    if (!validProject || !(await bcrypt.compare(apikey, validProject.apiKey))) {
       console.warn(`Blocked unauthorized telemetry attempt for project: ${projectId}`);
       return res.status(401).json({ error: 'Unauthorized: Invalid credentials' });
     }
@@ -241,7 +244,13 @@ app.use('/api/v1/telemetry', async (req, res, next) => {
 });
 
 // --- TELEMETRY INGESTION ENDPOINT ---
-app.post('/api/v1/telemetry', async (req, res) => {
+const telemetryLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000, // 1 minute
+  max: 1000, // Limit each project/IP to 1000 requests per window
+  message: { error: "Too many telemetry requests, please try again later." }
+});
+
+app.post('/api/v1/telemetry', telemetryLimiter, async (req, res) => {
   try {
     const payload = req.body;
     if (!payload.app_id || !payload.security_telemetry) {
