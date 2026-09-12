@@ -45,6 +45,8 @@ export interface Features {
     cpuCount?: number;
     totalMemory?: number;
     freeMemory?: number;
+    platform?: string;
+    architecture?: string;
 
     // Errors
     hasError?: boolean;
