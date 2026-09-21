@@ -179,7 +179,7 @@ io.on('connection', (socket) => {
     }
 
     console.log(`\n📡 TELEMETRY RECEIVED (Batch size: ${payloads.length})`);
-    console.log("RAW EVENT PAYLOAD:", JSON.stringify(payloads, null, 2));
+
     payloads.forEach((payload, index) => {
       const http = payload.http_context || {};
       const sec = payload.security_telemetry || {};
@@ -256,8 +256,6 @@ app.post('/api/v1/telemetry', telemetryLimiter, async (req, res) => {
     if (!payload.app_id || !payload.security_telemetry) {
       return res.status(400).json({ error: 'Invalid payload structure.' });
     }
-
-    console.log("RAW SDK TELEMETRY:", JSON.stringify(payload.security_telemetry, null, 2));
 
     // Automatically attach project and owner IDs
     payload.ownerId = req.project.ownerId;
