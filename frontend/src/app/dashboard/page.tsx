@@ -96,8 +96,8 @@ export default function Dashboard() {
       socketRef.current = io(API_URL, {
         path: "/v1/stream",
         auth: {
-          isDashboardMonitor: true, 
-          monitorProjectId: activeProject.projectId
+          isDashboardMonitor: true,
+          projectId: activeProject.projectId   // backend reads auth.projectId
         }
       });
 
