@@ -34,8 +34,12 @@ const server = http.createServer(app);
 const io = new Server(server, {
   path: '/v1/stream',
   cors: {
-    origin: process.env.FRONTEND_URL || '*',
-    methods: ['GET', 'POST']
+    origin: [
+      'http://localhost:3000',
+      'https://a-r-c-m-a-t-i-c.vercel.app'
+    ],
+    methods: ['GET', 'POST'],
+    credentials: true
   }
 });
 
@@ -88,8 +92,10 @@ async function processTelemetry(payload) {
 
     sqlKeywordCount: Number(sec.sqlKeywordCount) || 0,
     xssPatternCount: Number(sec.xssPatternCount) || 0,
+
     commandInjectionPatternCount:
       Number(sec.commandInjectionPatternCount) || 0,
+
     pathTraversalPatternCount:
       Number(sec.pathTraversalPatternCount) || 0,
 
@@ -114,7 +120,6 @@ async function processTelemetry(payload) {
 
     const prediction = mlResult.data;
 
-    // Use prediction.attack_detected instead of prediction.threat
     if (prediction && prediction.attack_detected === true) {
       console.log(
         `🚨 THREAT DETECTED [${prediction.attack_type}] on App: ${payload.app_id}!`
@@ -158,12 +163,19 @@ app.post(
   async (req, res) => {
     try {
       // ------------------------------------------------
-      // CLERK AUTH DEBUG
+      // CLERK AUTH
       // ------------------------------------------------
 
-      console.log('🔐 Clerk auth object:', req.auth);
+      console.log('🔐 Clerk auth function:', req.auth);
 
-      const clerkUserId = req.auth.userId;
+      // IMPORTANT:
+      // In the installed @clerk/express version,
+      // req.auth is a function.
+      const auth = req.auth();
+
+      console.log('🔐 Clerk auth data:', auth);
+
+      const clerkUserId = auth.userId;
 
       console.log(
         '👤 Clerk user ID:',
@@ -221,19 +233,20 @@ app.post(
       // RETURN CREDENTIALS
       // ------------------------------------------------
 
-      res.status(201).json({
+      return res.status(201).json({
         message:
           'Credentials generated successfully.',
         projectId: project.projectId,
         apiKey: newApiKey
       });
+
     } catch (error) {
       console.error(
         '❌ Key generation error:',
         error
       );
 
-      res.status(500).json({
+      return res.status(500).json({
         error: 'Internal Server Error'
       });
     }
@@ -251,12 +264,21 @@ app.get(
   async (req, res) => {
     try {
       console.log(
-        '🔐 Projects request auth:',
+        '🔐 Projects request auth function:',
         req.auth
       );
 
+      // IMPORTANT:
+      // req.auth is a function in this Clerk version.
+      const auth = req.auth();
+
+      console.log(
+        '🔐 Projects auth data:',
+        auth
+      );
+
       const clerkUserId =
-        req.auth.userId;
+        auth.userId;
 
       console.log(
         '👤 Loading projects for:',
@@ -264,6 +286,10 @@ app.get(
       );
 
       if (!clerkUserId) {
+        console.error(
+          '❌ Clerk user ID is missing.'
+        );
+
         return res.status(401).json({
           error:
             'Unauthorized: Clerk user ID missing.'
@@ -281,16 +307,17 @@ app.get(
             createdAt: -1
           });
 
-      res.status(200).json({
+      return res.status(200).json({
         projects
       });
+
     } catch (err) {
       console.error(
         '❌ Failed to retrieve projects:',
         err
       );
 
-      res.status(500).json({
+      return res.status(500).json({
         error:
           'Failed to retrieve projects'
       });
@@ -382,6 +409,7 @@ io.use(async (socket, next) => {
       validProject;
 
     next();
+
   } catch (err) {
     console.error(
       'Socket authentication error:',
@@ -575,6 +603,7 @@ app.use(
         validProject;
 
       next();
+
     } catch (err) {
       console.error(
         'Telemetry authentication error:',
@@ -648,6 +677,7 @@ app.post(
         status:
           'success'
       });
+
     } catch (error) {
       console.error(
         'Gateway Error:',
@@ -675,6 +705,7 @@ async function checkPythonConnection() {
     console.log(
       'SUCCESS: Python ML Microservice is CONNECTED and ready!'
     );
+
   } catch (error) {
     console.warn(
       'WARNING: Python ML Microservice is offline. (Is Uvicorn running?)'
