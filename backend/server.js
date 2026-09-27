@@ -1,4 +1,5 @@
 require('dotenv').config();
+
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -14,11 +15,21 @@ const cors = require('cors');
 
 const app = express();
 const port = process.env.PORT || 5000;
+
 const MONGO_URI = process.env.MONGO_URI;
-if (!MONGO_URI) throw new Error("MONGO_URI is required in the environment variables.");
-const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://ml-service:8000';
+
+if (!MONGO_URI) {
+  throw new Error('MONGO_URI is required in the environment variables.');
+}
+
+const ML_SERVICE_URL =
+  process.env.ML_SERVICE_URL || 'http://ml-service:8000';
 
 const server = http.createServer(app);
+
+// ============================================================
+// SOCKET.IO
+// ============================================================
 
 const io = new Server(server, {
   path: '/v1/stream',
@@ -28,43 +39,86 @@ const io = new Server(server, {
   }
 });
 
-mongoose.connect(MONGO_URI)
-  .then(() => console.log(' Connected to MongoDB Time-Series DB'))
-  .catch(err => console.error(' MongoDB Connection Error:', err));
+// ============================================================
+// DATABASE
+// ============================================================
 
-app.use(cors({ origin: ['http://localhost:3000', 'https://a-r-c-m-a-t-i-c.vercel.app'], credentials: true }));
+mongoose
+  .connect(MONGO_URI)
+  .then(() => {
+    console.log('Connected to MongoDB Time-Series DB');
+  })
+  .catch((err) => {
+    console.error('MongoDB Connection Error:', err);
+  });
+
+// ============================================================
+// MIDDLEWARE
+// ============================================================
+
+app.use(
+  cors({
+    origin: [
+      'http://localhost:3000',
+      'https://a-r-c-m-a-t-i-c.vercel.app'
+    ],
+    credentials: true
+  })
+);
+
 app.use(express.json());
 
+// ============================================================
+// COMMON TELEMETRY PROCESSING
+// ============================================================
 
-// --- COMMON TELEMETRY PROCESSING ---
 async function processTelemetry(payload) {
   const savedLog = await Telemetry.create(payload);
+
   const sec = payload.security_telemetry || {};
 
   const mlFeatures = {
     packet_rate: Number(sec.packet_rate) || 0,
     cpu_load: Number(sec.cpu_load) || 0,
+
     sqli_flag: sec.sqli_flag ? 1 : 0,
     xss_flag: sec.xss_flag ? 1 : 0,
     cmd_injection_flag: sec.cmd_injection_flag ? 1 : 0,
     path_traversal_flag: sec.path_traversal_flag ? 1 : 0,
+
     sqlKeywordCount: Number(sec.sqlKeywordCount) || 0,
     xssPatternCount: Number(sec.xssPatternCount) || 0,
-    commandInjectionPatternCount: Number(sec.commandInjectionPatternCount) || 0,
-    pathTraversalPatternCount: Number(sec.pathTraversalPatternCount) || 0,
-    specialCharacterCount: Number(sec.specialCharacterCount) || 0,
-    payloadLength: Number(sec.payloadLength) || 0,
-    digitCount: Number(sec.digitCount) || 0,
-    whitespaceCount: Number(sec.whitespaceCount) || 0
+    commandInjectionPatternCount:
+      Number(sec.commandInjectionPatternCount) || 0,
+    pathTraversalPatternCount:
+      Number(sec.pathTraversalPatternCount) || 0,
+
+    specialCharacterCount:
+      Number(sec.specialCharacterCount) || 0,
+
+    payloadLength:
+      Number(sec.payloadLength) || 0,
+
+    digitCount:
+      Number(sec.digitCount) || 0,
+
+    whitespaceCount:
+      Number(sec.whitespaceCount) || 0
   };
 
   try {
-    const mlResult = await axios.post(`${ML_SERVICE_URL}/predict`, mlFeatures);
+    const mlResult = await axios.post(
+      `${ML_SERVICE_URL}/predict`,
+      mlFeatures
+    );
+
     const prediction = mlResult.data;
 
     // Use prediction.attack_detected instead of prediction.threat
     if (prediction && prediction.attack_detected === true) {
-      console.log(`🚨 THREAT DETECTED [${prediction.attack_type}] on App: ${payload.app_id}!`);
+      console.log(
+        `🚨 THREAT DETECTED [${prediction.attack_type}] on App: ${payload.app_id}!`
+      );
 
       // Push live alert to AR Console
       io.to(payload.projectId).emit('threat_alert', {
@@ -74,213 +128,571 @@ async function processTelemetry(payload) {
     }
   } catch (mlError) {
     if (mlError.response) {
-      console.error(' Python rejected data. Status:', mlError.response.status);
+      console.error(
+        'Python rejected data. Status:',
+        mlError.response.status
+      );
     } else if (mlError.request) {
-      console.error(' Could not reach Python ML microservice.');
+      console.error(
+        'Could not reach Python ML microservice.'
+      );
     } else {
-      console.error(' Axios Error:', mlError.message);
+      console.error(
+        'Axios Error:',
+        mlError.message
+      );
     }
   }
 
   return savedLog;
 }
 
-// --- API KEY GENERATION (Protected by Clerk) ---
-app.post('/api/v1/projects/generate', clerkMiddleware(), requireAuth(), async (req, res) => {
-  try {
-    // Clerk automatically decodes the auth token and attaches the user's ID here
-    const clerkUserId = req.auth.userId;
+// ============================================================
+// API KEY / PROJECT GENERATION
+// ============================================================
 
-    // 1. Generate secure credentials
-    const rawKey = crypto.randomBytes(32).toString('hex');
-    const newApiKey = `arc_live_${rawKey}`;
-    const newProjectId = `arc-proj-${crypto.randomBytes(4).toString('hex')}`;
+app.post(
+  '/api/v1/projects/generate',
+  clerkMiddleware(),
+  requireAuth(),
+  async (req, res) => {
+    try {
+      // ------------------------------------------------
+      // CLERK AUTH DEBUG
+      // ------------------------------------------------
 
-    const hashedApiKey = await bcrypt.hash(newApiKey, 10);
+      console.log('🔐 Clerk auth object:', req.auth);
 
-    // 2. Save to MongoDB, locking it to the logged-in developer
-    const project = await Project.create({
-      ownerId: clerkUserId,
-      projectId: newProjectId,
-      apiKey: hashedApiKey,
-      appName: req.body.appName || 'Arcmatic Platform App'
-    });
+      const clerkUserId = req.auth.userId;
 
-    // 3. Return the keys so the frontend dashboard can show them
-    res.status(201).json({
-      message: "Credentials generated successfully.",
-      projectId: project.projectId,
-      apiKey: newApiKey
-    });
-  } catch (error) {
-    console.error("Key generation error:", error);
-    res.status(500).json({ error: "Internal Server Error" });
+      console.log(
+        '👤 Clerk user ID:',
+        clerkUserId
+      );
+
+      // ------------------------------------------------
+      // SAFETY CHECK
+      // ------------------------------------------------
+
+      if (!clerkUserId) {
+        console.error(
+          '❌ Clerk user ID is missing.'
+        );
+
+        return res.status(401).json({
+          error: 'Unauthorized: Clerk user ID missing.'
+        });
+      }
+
+      // ------------------------------------------------
+      // GENERATE SECURE CREDENTIALS
+      // ------------------------------------------------
+
+      const rawKey =
+        crypto.randomBytes(32).toString('hex');
+
+      const newApiKey =
+        `arc_live_${rawKey}`;
+
+      const newProjectId =
+        `arc-proj-${crypto.randomBytes(4).toString('hex')}`;
+
+      const hashedApiKey =
+        await bcrypt.hash(newApiKey, 10);
+
+      // ------------------------------------------------
+      // SAVE PROJECT
+      // ------------------------------------------------
+
+      const project = await Project.create({
+        ownerId: clerkUserId,
+        projectId: newProjectId,
+        apiKey: hashedApiKey,
+        appName:
+          req.body.appName ||
+          'Arcmatic Platform App'
+      });
+
+      console.log(
+        `✅ Project created successfully: ${project.projectId}`
+      );
+
+      // ------------------------------------------------
+      // RETURN CREDENTIALS
+      // ------------------------------------------------
+
+      res.status(201).json({
+        message:
+          'Credentials generated successfully.',
+        projectId: project.projectId,
+        apiKey: newApiKey
+      });
+    } catch (error) {
+      console.error(
+        '❌ Key generation error:',
+        error
+      );
+
+      res.status(500).json({
+        error: 'Internal Server Error'
+      });
+    }
   }
-});
+);
 
-// GET /api/v1/projects — List all projects for the logged-in user
-app.get('/api/v1/projects', clerkMiddleware(), requireAuth(), async (req, res) => {
-  try {
-    const projects = await Project.find({ ownerId: req.auth.userId })
-      .select('appName projectId apiKey createdAt')
-      .sort({ createdAt: -1 });
+// ============================================================
+// GET USER PROJECTS
+// ============================================================
 
-    res.status(200).json({ projects });
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to retrieve projects' });
+app.get(
+  '/api/v1/projects',
+  clerkMiddleware(),
+  requireAuth(),
+  async (req, res) => {
+    try {
+      console.log(
+        '🔐 Projects request auth:',
+        req.auth
+      );
+
+      const clerkUserId =
+        req.auth.userId;
+
+      console.log(
+        '👤 Loading projects for:',
+        clerkUserId
+      );
+
+      if (!clerkUserId) {
+        return res.status(401).json({
+          error:
+            'Unauthorized: Clerk user ID missing.'
+        });
+      }
+
+      const projects =
+        await Project.find({
+          ownerId: clerkUserId
+        })
+          .select(
+            'appName projectId apiKey createdAt'
+          )
+          .sort({
+            createdAt: -1
+          });
+
+      res.status(200).json({
+        projects
+      });
+    } catch (err) {
+      console.error(
+        '❌ Failed to retrieve projects:',
+        err
+      );
+
+      res.status(500).json({
+        error:
+          'Failed to retrieve projects'
+      });
+    }
   }
-});
+);
 
-// --- DYNAMIC WEBSOCKET AUTHENTICATION ---
+// ============================================================
+// DYNAMIC WEBSOCKET AUTHENTICATION
+// ============================================================
+
 io.use(async (socket, next) => {
   try {
-    const auth = socket.handshake.auth;
+    const auth =
+      socket.handshake.auth;
 
-    // 1. If it's the Next.js Dashboard connecting to monitor...
-    if (auth && auth.isDashboardMonitor) {
+    // ------------------------------------------------
+    // DASHBOARD MONITOR
+    // ------------------------------------------------
+
+    if (
+      auth &&
+      auth.isDashboardMonitor
+    ) {
       if (!auth.projectId) {
-        return next(new Error("Authentication error: projectId required for dashboard"));
+        return next(
+          new Error(
+            'Authentication error: projectId required for dashboard'
+          )
+        );
       }
-      // In a strict production app, verify the Clerk JWT here
+
+      // In a strict production app,
+      // verify the Clerk JWT here.
       socket.join(auth.projectId);
-      return next(); 
+
+      return next();
     }
 
-    // 2. If it's an SDK connecting to send telemetry...
-    if (!auth || !auth.apiKey || !auth.projectId) {
-      return next(new Error("Authentication error: apiKey and projectId required"));
+    // ------------------------------------------------
+    // SDK AUTHENTICATION
+    // ------------------------------------------------
+
+    if (
+      !auth ||
+      !auth.apiKey ||
+      !auth.projectId
+    ) {
+      return next(
+        new Error(
+          'Authentication error: apiKey and projectId required'
+        )
+      );
     }
 
-    // Look up the project in MongoDB
-    const validProject = await Project.findOne({ projectId: auth.projectId });
+    // ------------------------------------------------
+    // LOOK UP PROJECT
+    // ------------------------------------------------
 
-    if (!validProject || !(await bcrypt.compare(auth.apiKey, validProject.apiKey))) {
-      return next(new Error("Authentication error: Invalid or revoked credentials"));
+    const validProject =
+      await Project.findOne({
+        projectId:
+          auth.projectId
+      });
+
+    if (
+      !validProject ||
+      !(await bcrypt.compare(
+        auth.apiKey,
+        validProject.apiKey
+      ))
+    ) {
+      return next(
+        new Error(
+          'Authentication error: Invalid or revoked credentials'
+        )
+      );
     }
 
-    // Attach project to socket for later use in telemetry
-    socket.join(auth.projectId);
-    socket.data.project = validProject;
+    // ------------------------------------------------
+    // ATTACH PROJECT TO SOCKET
+    // ------------------------------------------------
+
+    socket.join(
+      auth.projectId
+    );
+
+    socket.data.project =
+      validProject;
 
     next();
   } catch (err) {
-    return next(new Error("Internal authentication error"));
+    console.error(
+      'Socket authentication error:',
+      err
+    );
+
+    return next(
+      new Error(
+        'Internal authentication error'
+      )
+    );
   }
 });
 
-// --- WEBSOCKET CONNECTION ---
+// ============================================================
+// WEBSOCKET CONNECTION
+// ============================================================
+
 io.on('connection', (socket) => {
-  const projectId = socket.handshake.auth.projectId;
-  console.log(` SDK Connected via Socket.IO: [Project ID: ${projectId}, Socket ID: ${socket.id}]`);
+  const projectId =
+    socket.handshake.auth.projectId;
 
-  socket.on('telemetry_update', async (payloads) => {
-    if (!Array.isArray(payloads)) {
-      payloads = [payloads];
+  console.log(
+    `SDK Connected via Socket.IO: [Project ID: ${projectId}, Socket ID: ${socket.id}]`
+  );
+
+  socket.on(
+    'telemetry_update',
+    async (payloads) => {
+      if (!Array.isArray(payloads)) {
+        payloads = [payloads];
+      }
+
+      console.log(
+        `\n📡 TELEMETRY RECEIVED (Batch size: ${payloads.length})`
+      );
+
+      payloads.forEach(
+        (payload, index) => {
+          const http =
+            payload.http_context ||
+            {};
+
+          const sec =
+            payload.security_telemetry ||
+            {};
+
+          console.log(
+            `--- Event ${index + 1} ---`
+          );
+
+          console.log(
+            `App: ${payload.app_id || 'unknown'}`
+          );
+
+          console.log(
+            `Path: ${http.path || 'N/A'}`
+          );
+
+          console.log(
+            `Method: ${http.method || 'N/A'}`
+          );
+
+          console.log(
+            `Packet Rate: ${sec.packet_rate ??
+            'N/A'
+            }`
+          );
+
+          console.log(
+            `CPU Load: ${sec.cpu_load ??
+            'N/A'
+            }`
+          );
+
+          console.log(
+            `SQLi: ${sec.sqli_flag ??
+            'false'
+            }`
+          );
+
+          console.log(
+            `XSS: ${sec.xss_flag ??
+            'false'
+            }`
+          );
+        }
+      );
+
+      console.log(
+        '----------------------'
+      );
+
+      for (
+        const payload of payloads
+      ) {
+        if (
+          !payload.app_id ||
+          !payload.security_telemetry
+        ) {
+          console.warn(
+            `Invalid telemetry payload from socket ${socket.id}`
+          );
+
+          continue;
+        }
+
+        // Automatically attach
+        // project and owner IDs
+
+        payload.ownerId =
+          socket.data.project.ownerId;
+
+        payload.projectId =
+          socket.data.project.projectId;
+
+        try {
+          await processTelemetry(
+            payload
+          );
+        } catch (err) {
+          console.error(
+            'Error processing socket telemetry:',
+            err
+          );
+        }
+      }
     }
+  );
 
-    console.log(`\n📡 TELEMETRY RECEIVED (Batch size: ${payloads.length})`);
+  socket.on(
+    'disconnect',
+    () => {
+      console.log(
+        `SDK Disconnected: [Project ID: ${projectId}, Socket ID: ${socket.id}]`
+      );
+    }
+  );
+});
 
-    payloads.forEach((payload, index) => {
-      const http = payload.http_context || {};
-      const sec = payload.security_telemetry || {};
-      console.log(`--- Event ${index + 1} ---`);
-      console.log(`App: ${payload.app_id || 'unknown'}`);
-      console.log(`Path: ${http.path || 'N/A'}`);
-      console.log(`Method: ${http.method || 'N/A'}`);
-      console.log(`Packet Rate: ${sec.packet_rate ?? 'N/A'}`);
-      console.log(`CPU Load: ${sec.cpu_load ?? 'N/A'}`);
-      console.log(`SQLi: ${sec.sqli_flag ?? 'false'}`);
-      console.log(`XSS: ${sec.xss_flag ?? 'false'}`);
-    });
-    console.log("----------------------");
+// ============================================================
+// DYNAMIC API AUTHENTICATION
+// ============================================================
 
-    for (const payload of payloads) {
-      if (!payload.app_id || !payload.security_telemetry) {
-        console.warn(` Invalid telemetry payload from socket ${socket.id}`);
-        continue;
+app.use(
+  '/api/v1/telemetry',
+  async (req, res, next) => {
+    try {
+      const apikey =
+        req.headers['x-api-key'];
+
+      const projectId =
+        req.body.app_id;
+
+      if (
+        !apikey ||
+        !projectId
+      ) {
+        return res.status(401).json({
+          error:
+            'Missing authentication headers or app_id'
+        });
       }
-      
-      // Automatically attach project and owner IDs
-      payload.ownerId = socket.data.project.ownerId;
-      payload.projectId = socket.data.project.projectId;
 
-      try {
-        await processTelemetry(payload);
-      } catch (err) {
-        console.error(' Error processing socket telemetry:', err);
+      const validProject =
+        await Project.findOne({
+          projectId
+        });
+
+      if (
+        !validProject ||
+        !(await bcrypt.compare(
+          apikey,
+          validProject.apiKey
+        ))
+      ) {
+        console.warn(
+          `Blocked unauthorized telemetry attempt for project: ${projectId}`
+        );
+
+        return res.status(401).json({
+          error:
+            'Unauthorized: Invalid credentials'
+        });
       }
+
+      // Attach project
+      // for later use
+
+      req.project =
+        validProject;
+
+      next();
+    } catch (err) {
+      console.error(
+        'Telemetry authentication error:',
+        err
+      );
+
+      return res.status(500).json({
+        error:
+          'Internal Auth Error'
+      });
+    }
+  }
+);
+
+// ============================================================
+// TELEMETRY RATE LIMITER
+// ============================================================
+
+const telemetryLimiter =
+  rateLimit({
+    windowMs:
+      1 * 60 * 1000,
+
+    max: 1000,
+
+    message: {
+      error:
+        'Too many telemetry requests, please try again later.'
     }
   });
 
-  socket.on('disconnect', () => {
-    console.log(` SDK Disconnected: [Project ID: ${projectId}, Socket ID: ${socket.id}]`);
-  });
-});
+// ============================================================
+// TELEMETRY INGESTION ENDPOINT
+// ============================================================
 
-// --- DYNAMIC API AUTHENTICATION ---
-app.use('/api/v1/telemetry', async (req, res, next) => {
-  try {
-    const apikey = req.headers['x-api-key'];
-    const projectId = req.body.app_id;
+app.post(
+  '/api/v1/telemetry',
+  telemetryLimiter,
+  async (req, res) => {
+    try {
+      const payload =
+        req.body;
 
-    if (!apikey || !projectId) {
-      return res.status(401).json({ error: 'Missing authentication headers or app_id' });
+      if (
+        !payload.app_id ||
+        !payload.security_telemetry
+      ) {
+        return res.status(400).json({
+          error:
+            'Invalid payload structure.'
+        });
+      }
+
+      // Automatically attach
+      // project and owner IDs
+
+      payload.ownerId =
+        req.project.ownerId;
+
+      payload.projectId =
+        req.project.projectId;
+
+      // Save to DB
+      // and run ML inference
+
+      await processTelemetry(
+        payload
+      );
+
+      return res.status(200).json({
+        status:
+          'success'
+      });
+    } catch (error) {
+      console.error(
+        'Gateway Error:',
+        error
+      );
+
+      return res.status(500).json({
+        error:
+          'Internal Gateway Error'
+      });
     }
-
-    const validProject = await Project.findOne({ projectId: projectId });
-
-    if (!validProject || !(await bcrypt.compare(apikey, validProject.apiKey))) {
-      console.warn(`Blocked unauthorized telemetry attempt for project: ${projectId}`);
-      return res.status(401).json({ error: 'Unauthorized: Invalid credentials' });
-    }
-
-    // Attach project to req for later use
-    req.project = validProject;
-
-    next();
-  } catch (err) {
-    return res.status(500).json({ error: 'Internal Auth Error' });
   }
-});
+);
 
-// --- TELEMETRY INGESTION ENDPOINT ---
-const telemetryLimiter = rateLimit({
-  windowMs: 1 * 60 * 1000, // 1 minute
-  max: 1000, // Limit each project/IP to 1000 requests per window
-  message: { error: "Too many telemetry requests, please try again later." }
-});
-
-app.post('/api/v1/telemetry', telemetryLimiter, async (req, res) => {
-  try {
-    const payload = req.body;
-    if (!payload.app_id || !payload.security_telemetry) {
-      return res.status(400).json({ error: 'Invalid payload structure.' });
-    }
-
-    // Automatically attach project and owner IDs
-    payload.ownerId = req.project.ownerId;
-    payload.projectId = req.project.projectId;
-
-    // Use the common processing function to save to DB and run ML inference
-    await processTelemetry(payload);
-
-    return res.status(200).json({ status: 'success' });
-  } catch (error) {
-    console.error('Gateway Error:', error);
-    return res.status(500).json({ error: 'Internal Gateway Error' });
-  }
-});
+// ============================================================
+// PYTHON ML HEALTH CHECK
+// ============================================================
 
 async function checkPythonConnection() {
   try {
-    await axios.get(`${ML_SERVICE_URL}/health`);
-    console.log(' SUCCESS: Python ML Microservice is CONNECTED and ready!');
+    await axios.get(
+      `${ML_SERVICE_URL}/health`
+    );
+
+    console.log(
+      'SUCCESS: Python ML Microservice is CONNECTED and ready!'
+    );
   } catch (error) {
-    console.warn(' WARNING: Python ML Microservice is offline. (Is Uvicorn running?)');
+    console.warn(
+      'WARNING: Python ML Microservice is offline. (Is Uvicorn running?)'
+    );
   }
 }
 
-server.listen(port, () => {
-  console.log(`A.R.C.M.A.T.I.C. Gateway active on http://localhost:${port}`);
-  checkPythonConnection();
-});
+// ============================================================
+// START SERVER
+// ============================================================
+
+server.listen(
+  port,
+  () => {
+    console.log(
+      `A.R.C.M.A.T.I.C. Gateway active on http://localhost:${port}`
+    );
+
+    checkPythonConnection();
+  }
+);
