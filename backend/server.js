@@ -8,7 +8,7 @@ const axios = require('axios');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const rateLimit = require('express-rate-limit');
-const { clerkMiddleware, requireAuth } = require('@clerk/express');
+const { clerkMiddleware, getAuth } = require('@clerk/express');
 const Project = require('./models/Project');
 const Telemetry = require('./models/Telemetry');
 const cors = require('cors');
@@ -33,6 +33,7 @@ const server = http.createServer(app);
 
 const io = new Server(server, {
   path: '/v1/stream',
+
   cors: {
     origin: [
       'http://localhost:3000',
@@ -120,7 +121,10 @@ async function processTelemetry(payload) {
 
     const prediction = mlResult.data;
 
-    if (prediction && prediction.attack_detected === true) {
+    if (
+      prediction &&
+      prediction.attack_detected === true
+    ) {
       console.log(
         `🚨 THREAT DETECTED [${prediction.attack_type}] on App: ${payload.app_id}!`
       );
@@ -159,40 +163,39 @@ async function processTelemetry(payload) {
 app.post(
   '/api/v1/projects/generate',
   clerkMiddleware(),
-  requireAuth(),
   async (req, res) => {
     try {
       // ------------------------------------------------
-      // CLERK AUTH
+      // CLERK AUTHENTICATION
       // ------------------------------------------------
 
-      console.log('🔐 Clerk auth function:', req.auth);
+      const {
+        isAuthenticated,
+        userId
+      } = getAuth(req);
 
-      // IMPORTANT:
-      // In the installed @clerk/express version,
-      // req.auth is a function.
-      const auth = req.auth();
-
-      console.log('🔐 Clerk auth data:', auth);
-
-      const clerkUserId = auth.userId;
+      console.log(
+        '🔐 Clerk authenticated:',
+        isAuthenticated
+      );
 
       console.log(
         '👤 Clerk user ID:',
-        clerkUserId
+        userId
       );
 
       // ------------------------------------------------
       // SAFETY CHECK
       // ------------------------------------------------
 
-      if (!clerkUserId) {
+      if (!isAuthenticated || !userId) {
         console.error(
-          '❌ Clerk user ID is missing.'
+          '❌ Clerk authentication failed.'
         );
 
         return res.status(401).json({
-          error: 'Unauthorized: Clerk user ID missing.'
+          error:
+            'Unauthorized: valid Clerk session required.'
         });
       }
 
@@ -217,7 +220,7 @@ app.post(
       // ------------------------------------------------
 
       const project = await Project.create({
-        ownerId: clerkUserId,
+        ownerId: userId,
         projectId: newProjectId,
         apiKey: hashedApiKey,
         appName:
@@ -260,45 +263,49 @@ app.post(
 app.get(
   '/api/v1/projects',
   clerkMiddleware(),
-  requireAuth(),
   async (req, res) => {
     try {
+      // ------------------------------------------------
+      // CLERK AUTHENTICATION
+      // ------------------------------------------------
+
+      const {
+        isAuthenticated,
+        userId
+      } = getAuth(req);
+
       console.log(
-        '🔐 Projects request auth function:',
-        req.auth
+        '🔐 Projects authenticated:',
+        isAuthenticated
       );
-
-      // IMPORTANT:
-      // req.auth is a function in this Clerk version.
-      const auth = req.auth();
-
-      console.log(
-        '🔐 Projects auth data:',
-        auth
-      );
-
-      const clerkUserId =
-        auth.userId;
 
       console.log(
         '👤 Loading projects for:',
-        clerkUserId
+        userId
       );
 
-      if (!clerkUserId) {
+      // ------------------------------------------------
+      // SAFETY CHECK
+      // ------------------------------------------------
+
+      if (!isAuthenticated || !userId) {
         console.error(
-          '❌ Clerk user ID is missing.'
+          '❌ Clerk authentication failed.'
         );
 
         return res.status(401).json({
           error:
-            'Unauthorized: Clerk user ID missing.'
+            'Unauthorized: valid Clerk session required.'
         });
       }
 
+      // ------------------------------------------------
+      // LOAD USER PROJECTS
+      // ------------------------------------------------
+
       const projects =
         await Project.find({
-          ownerId: clerkUserId
+          ownerId: userId
         })
           .select(
             'appName projectId apiKey createdAt'
@@ -350,8 +357,14 @@ io.use(async (socket, next) => {
         );
       }
 
-      // In a strict production app,
-      // verify the Clerk JWT here.
+      /*
+       * Dashboard authentication currently relies
+       * on the dashboard sending the projectId.
+       *
+       * For production, verify the Clerk session/JWT
+       * before allowing dashboard access.
+       */
+
       socket.join(auth.projectId);
 
       return next();
@@ -408,6 +421,10 @@ io.use(async (socket, next) => {
     socket.data.project =
       validProject;
 
+    console.log(
+      `✅ SDK authentication successful: ${auth.projectId}`
+    );
+
     next();
 
   } catch (err) {
@@ -439,6 +456,7 @@ io.on('connection', (socket) => {
   socket.on(
     'telemetry_update',
     async (payloads) => {
+
       if (!Array.isArray(payloads)) {
         payloads = [payloads];
       }
@@ -447,8 +465,13 @@ io.on('connection', (socket) => {
         `\n📡 TELEMETRY RECEIVED (Batch size: ${payloads.length})`
       );
 
+      // ------------------------------------------------
+      // DISPLAY RECEIVED TELEMETRY
+      // ------------------------------------------------
+
       payloads.forEach(
         (payload, index) => {
+
           const http =
             payload.http_context ||
             {};
@@ -474,26 +497,22 @@ io.on('connection', (socket) => {
           );
 
           console.log(
-            `Packet Rate: ${sec.packet_rate ??
-            'N/A'
+            `Packet Rate: ${sec.packet_rate ?? 'N/A'
             }`
           );
 
           console.log(
-            `CPU Load: ${sec.cpu_load ??
-            'N/A'
+            `CPU Load: ${sec.cpu_load ?? 'N/A'
             }`
           );
 
           console.log(
-            `SQLi: ${sec.sqli_flag ??
-            'false'
+            `SQLi: ${sec.sqli_flag ?? 'false'
             }`
           );
 
           console.log(
-            `XSS: ${sec.xss_flag ??
-            'false'
+            `XSS: ${sec.xss_flag ?? 'false'
             }`
           );
         }
@@ -503,9 +522,14 @@ io.on('connection', (socket) => {
         '----------------------'
       );
 
+      // ------------------------------------------------
+      // PROCESS TELEMETRY
+      // ------------------------------------------------
+
       for (
         const payload of payloads
       ) {
+
         if (
           !payload.app_id ||
           !payload.security_telemetry
@@ -540,6 +564,10 @@ io.on('connection', (socket) => {
     }
   );
 
+  // ------------------------------------------------
+  // SOCKET DISCONNECT
+  // ------------------------------------------------
+
   socket.on(
     'disconnect',
     () => {
@@ -558,9 +586,14 @@ app.use(
   '/api/v1/telemetry',
   async (req, res, next) => {
     try {
+
       const apikey =
         req.headers['x-api-key'];
 
+      /*
+       * Your SDK currently uses app_id as the
+       * project identifier for REST telemetry.
+       */
       const projectId =
         req.body.app_id;
 
@@ -574,10 +607,18 @@ app.use(
         });
       }
 
+      // ------------------------------------------------
+      // FIND PROJECT
+      // ------------------------------------------------
+
       const validProject =
         await Project.findOne({
           projectId
         });
+
+      // ------------------------------------------------
+      // VERIFY API KEY
+      // ------------------------------------------------
 
       if (
         !validProject ||
@@ -644,6 +685,7 @@ app.post(
   telemetryLimiter,
   async (req, res) => {
     try {
+
       const payload =
         req.body;
 
@@ -698,6 +740,7 @@ app.post(
 
 async function checkPythonConnection() {
   try {
+
     await axios.get(
       `${ML_SERVICE_URL}/health`
     );
@@ -707,6 +750,7 @@ async function checkPythonConnection() {
     );
 
   } catch (error) {
+
     console.warn(
       'WARNING: Python ML Microservice is offline. (Is Uvicorn running?)'
     );
@@ -720,6 +764,7 @@ async function checkPythonConnection() {
 server.listen(
   port,
   () => {
+
     console.log(
       `A.R.C.M.A.T.I.C. Gateway active on http://localhost:${port}`
     );
