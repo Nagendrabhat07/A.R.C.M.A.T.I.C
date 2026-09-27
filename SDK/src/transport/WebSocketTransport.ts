@@ -15,7 +15,7 @@ class WebSocketTransport {
     public connect(
         apiKey: string,
         projectId: string,
-        endpoint: string = "https://api.elien.com"
+        endpoint: string = "https://arcmatic.duckdns.org"
     ): void {
 
         this.socket = io(endpoint, {
@@ -66,10 +66,11 @@ class WebSocketTransport {
         }
 
         try {
-            const message = events.map(event => ({
-                type: "telemetry_update",
-                ...JSON.parse(this.serializer.serialize(event))
-            }));
+            // Serialize each event to a plain object; the socket event name
+            // ("telemetry_update") is the type signal — no extra `type` field needed.
+            const message = events.map(event =>
+                JSON.parse(this.serializer.serialize(event))
+            );
 
             this.socket.emit("telemetry_update", message);
         } catch (error) {
