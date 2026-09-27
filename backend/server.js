@@ -32,7 +32,7 @@ mongoose.connect(MONGO_URI)
   .then(() => console.log(' Connected to MongoDB Time-Series DB'))
   .catch(err => console.error(' MongoDB Connection Error:', err));
 
-app.use(cors({ origin: process.env.FRONTEND_URL || '*' }));
+app.use(cors({ origin: ['http://localhost:3000', 'https://a-r-c-m-a-t-i-c.vercel.app'], credentials: true }));
 app.use(express.json());
 
 
