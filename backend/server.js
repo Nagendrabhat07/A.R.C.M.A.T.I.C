@@ -14,6 +14,7 @@ const Telemetry = require('./models/Telemetry');
 const cors = require('cors');
 
 const app = express();
+app.set("trust proxy", 1);
 const port = process.env.PORT || 5000;
 
 const MONGO_URI = process.env.MONGO_URI;
