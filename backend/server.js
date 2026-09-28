@@ -79,6 +79,9 @@ app.use(express.json());
 
 async function processTelemetry(payload) {
   const savedLog = await Telemetry.create(payload);
+  console.log(
+    `✅ TELEMETRY SAVED | MongoDB ID: ${savedLog._id} | Project: ${payload.projectId}`
+  );
 
   const sec = payload.security_telemetry || {};
 
