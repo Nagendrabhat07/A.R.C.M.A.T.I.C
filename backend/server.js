@@ -53,6 +53,8 @@ mongoose
   .connect(MONGO_URI)
   .then(() => {
     console.log('Connected to MongoDB Time-Series DB');
+    console.log('📦 MongoDB Database:', mongoose.connection.name);
+    console.log('🌐 MongoDB Host:', mongoose.connection.host);
   })
   .catch((err) => {
     console.error('MongoDB Connection Error:', err);
