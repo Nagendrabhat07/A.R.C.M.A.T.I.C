@@ -302,13 +302,19 @@ app.get(
       // ------------------------------------------------
       // LOAD USER PROJECTS
       // ------------------------------------------------
+      //
+      // IMPORTANT:
+      // Do NOT return the bcrypt API-key hash.
+      // The raw arc_live_ key is returned only
+      // when the project is initially created.
+      //
 
       const projects =
         await Project.find({
           ownerId: userId
         })
           .select(
-            'appName projectId apiKey createdAt'
+            'appName projectId createdAt'
           )
           .sort({
             createdAt: -1
@@ -497,23 +503,19 @@ io.on('connection', (socket) => {
           );
 
           console.log(
-            `Packet Rate: ${sec.packet_rate ?? 'N/A'
-            }`
+            `Packet Rate: ${sec.packet_rate ?? 'N/A'}`
           );
 
           console.log(
-            `CPU Load: ${sec.cpu_load ?? 'N/A'
-            }`
+            `CPU Load: ${sec.cpu_load ?? 'N/A'}`
           );
 
           console.log(
-            `SQLi: ${sec.sqli_flag ?? 'false'
-            }`
+            `SQLi: ${sec.sqli_flag ?? 'false'}`
           );
 
           console.log(
-            `XSS: ${sec.xss_flag ?? 'false'
-            }`
+            `XSS: ${sec.xss_flag ?? 'false'}`
           );
         }
       );
