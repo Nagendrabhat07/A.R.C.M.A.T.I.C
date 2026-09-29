@@ -1,6 +1,7 @@
 import type { TelemetryEvent } from "../telemetry/TelemetryBuilder.js";
 import EventQueue from "./EventQueue.js";
 import WebSocketTransport from "../transport/WebSocketTransport.js";
+import { logger } from "../utils/logger.js";
 
 class QueueManager {
 
@@ -40,7 +41,7 @@ class QueueManager {
                     this.transport.send(batch);
                 }
             } catch (error) {
-                console.error("A.R.C.M.A.T.I.C queue manager error:", error);
+                logger.error("Queue flush error");
                 // Put the batch back at the front of the queue to preserve chronological order
                 for (let i = batch.length - 1; i >= 0; i--) {
                     const event = batch[i];

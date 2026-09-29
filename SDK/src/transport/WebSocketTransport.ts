@@ -2,6 +2,7 @@ import { io, type Socket } from "socket.io-client";
 
 import type { TelemetryEvent } from "../telemetry/TelemetryBuilder.js";
 import TelemetrySerializer from "../telemetry/TelemetrySerializer.js";
+import { logger } from "../utils/logger.js";
 
 class WebSocketTransport {
 
@@ -28,36 +29,29 @@ class WebSocketTransport {
         });
 
         this.socket.on("connect", () => {
-            console.log("A.R.C.M.A.T.I.C connected to backend.");
+            // Single clean message — the only SDK output during normal operation.
+            logger.info("SDK connected");
         });
 
         this.socket.on("connect_error", (error) => {
-            console.error(
-                "A.R.C.M.A.T.I.C connection error:",
-                error.message
-            );
+            // Safe: error.message never contains the apiKey.
+            logger.error(`Connection failed: ${error.message}`);
         });
 
         this.socket.on("threat_alert", (alert) => {
-            console.warn(
-                "A.R.C.M.A.T.I.C threat alert:",
-                alert
-            );
+            // Developer-facing security notification — always shown at "info" level.
+            const attackType: string = typeof alert?.attack_type === "string"
+                ? alert.attack_type
+                : "unknown";
+            logger.info(`Threat detected: ${attackType}`);
         });
 
-        this.socket.on("disconnect", () => {
-            console.log(
-                "A.R.C.M.A.T.I.C disconnected from backend."
-            );
-        });
+        // Intentionally no "disconnect" log — normal socket lifecycle noise.
     }
 
     public send(events: TelemetryEvent[]): void {
 
         if (!this.socket || !this.socket.connected) {
-            console.warn(
-                "WebSocket is not connected. Telemetry not sent."
-            );
             throw new Error("WebSocket disconnected during send");
         }
 
@@ -74,10 +68,7 @@ class WebSocketTransport {
 
             this.socket.emit("telemetry_update", message);
         } catch (error) {
-            console.error(
-                "A.R.C.M.A.T.I.C telemetry serialization error:",
-                error
-            );
+            logger.error("Telemetry serialization error");
         }
     }
 
@@ -94,4 +85,4 @@ class WebSocketTransport {
     }
 }
 
-export default WebSocketTransport;
+export default WebSocketTransport;

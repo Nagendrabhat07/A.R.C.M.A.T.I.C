@@ -9,6 +9,7 @@ import WebSocketTransport from "../transport/WebSocketTransport.js";
 import AuthCollector from "../collectors/AuthDataCollector.js";
 import ErrorCollector from "../collectors/ErrorCollector.js";
 import SDKLifecycle from "./SDKLifecycle.js";
+import { logger } from "../utils/logger.js";
 import type { AuthData } from "../types/AuthData.js";
 import type { AuthEventData, ErrorEventData, TelemetryPayload } from "../types/CollectedData.js";
 
@@ -52,6 +53,11 @@ class ArcmaticSDK {
 
         const sdkConfig = this.config.getConfig();
 
+        // Apply the developer's preferred log level before connecting.
+        if (sdkConfig.logLevel) {
+            logger.setLevel(sdkConfig.logLevel);
+        }
+
         this.lifecycle.start();
 
         this.transport.connect(
@@ -92,10 +98,7 @@ class ArcmaticSDK {
 
                 } catch (error) {
 
-                    console.error(
-                        "A.R.C.M.A.T.I.C SDK error:",
-                        error
-                    );
+                    logger.error("Middleware processing error");
 
                 }
 
