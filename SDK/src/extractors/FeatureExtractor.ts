@@ -66,8 +66,8 @@ class FeatureExtractor {
                 }
             };
 
-            extractValues(httpData.query);
-            extractValues(httpData.body);
+            extractValues(httpData.rawQuery !== undefined ? httpData.rawQuery : httpData.query);
+            extractValues(httpData.rawBody !== undefined ? httpData.rawBody : httpData.body);
         }
 
         const input = values.join(" ");

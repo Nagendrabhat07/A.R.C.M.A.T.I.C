@@ -82,9 +82,6 @@ app.use(express.json());
 
 async function processTelemetry(payload) {
   const savedLog = await Telemetry.create(payload);
-  console.log(
-    `✅ TELEMETRY SAVED | MongoDB ID: ${savedLog._id} | Project: ${payload.projectId}`
-  );
 
   const sec = payload.security_telemetry || {};
 
@@ -127,13 +124,100 @@ async function processTelemetry(payload) {
 
     const prediction = mlResult.data;
 
+    console.log("\n============================================================");
+    console.log("        A.R.C.M.A.T.I.C LIVE SECURITY MONITOR");
+    console.log("============================================================");
+    
+    const http = payload.http_context || {};
+    
+    console.log("\n[SYSTEM]");
+    console.log(`Project ID       : ${payload.projectId || payload.app_id || 'N/A'}`);
+    console.log(`Timestamp        : ${payload.timestamp || new Date().toISOString()}`);
+    console.log(`Platform         : ${sec.platform ?? 'N/A'}`);
+    console.log(`Architecture     : ${sec.architecture ?? 'N/A'}`);
+    console.log(`CPU Count        : ${sec.cpuCount ?? 'N/A'}`);
+    console.log(`CPU Load         : ${sec.cpu_load ?? 'N/A'}`);
+    console.log(`Total Memory     : ${sec.totalMemory ?? 'N/A'}`);
+    console.log(`Free Memory      : ${sec.freeMemory ?? 'N/A'}`);
+    console.log(`Memory Usage     : ${sec.memoryUsage ?? 'N/A'}`);
+    console.log(`Heap Used        : ${sec.heapUsed ?? 'N/A'}`);
+    console.log(`Uptime           : ${sec.uptime ?? 'N/A'}`);
+    
+    console.log("\n[HTTP / NETWORK]");
+    console.log(`Method           : ${http.method ?? 'N/A'}`);
+    console.log(`Endpoint         : ${http.path ?? 'N/A'}`);
+    console.log(`Source IP        : ${http.ip ?? 'N/A'}`);
+    console.log(`Request Rate     : ${sec.packet_rate ?? sec.requestsPerSecond ?? 'N/A'}`);
+    console.log(`Request Count    : ${sec.requestCount ?? 'N/A'}`);
+    console.log(`Time Btw Req     : ${sec.timeBetweenRequests ?? 'N/A'}`);
+    console.log(`Unique IPs       : ${sec.uniqueIpCount ?? 'N/A'}`);
+    
+    console.log("\n[HEADERS]");
+    console.log(`Authorization    : ${sec.hasAuthorizationHeader ? 'PRESENT' : 'ABSENT'}`);
+    console.log(`Cookie           : ${sec.hasCookieHeader ? 'PRESENT' : 'ABSENT'}`);
+    console.log(`User-Agent       : ${sec.hasUserAgent ? 'PRESENT' : 'ABSENT'}`);
+    console.log(`Referer          : ${sec.hasReferer ? 'PRESENT' : 'ABSENT'}`);
+    console.log(`Forwarded-For    : ${sec.hasForwardedFor ? 'PRESENT' : 'ABSENT'}`);
+    
+    console.log("\n[SECURITY TELEMETRY]");
+    console.log(`SQL Keywords     : ${sec.sqlKeywordCount ?? 0}`);
+    console.log(`XSS Patterns     : ${sec.xssPatternCount ?? 0}`);
+    console.log(`Command Patterns : ${sec.commandInjectionPatternCount ?? 0}`);
+    console.log(`Path Traversal   : ${sec.pathTraversalPatternCount ?? 0}`);
+    console.log(`Special Chars    : ${sec.specialCharacterCount ?? 0}`);
+    console.log(`Payload Length   : ${sec.payloadLength ?? 0}`);
+    console.log(`Digits           : ${sec.digitCount ?? 0}`);
+    console.log(`Letters          : ${sec.letterCount ?? 0}`);
+    console.log(`Whitespace       : ${sec.whitespaceCount ?? 0}`);
+    
+    console.log("\n[DETECTION FLAGS]");
+    console.log(`SQL Injection    : ${sec.sqli_flag ? 'TRUE' : 'FALSE'}`);
+    console.log(`XSS              : ${sec.xss_flag ? 'TRUE' : 'FALSE'}`);
+    console.log(`Command Injection: ${sec.cmd_injection_flag ? 'TRUE' : 'FALSE'}`);
+    console.log(`Path Traversal   : ${sec.path_traversal_flag ? 'TRUE' : 'FALSE'}`);
+    
+    if (sec.authEvent || sec.hasError) {
+      console.log("\n[AUTH / ERROR]");
+      if (sec.authEvent) {
+        console.log(`Auth Event       : ${sec.authEvent}`);
+        console.log(`Auth Success     : ${sec.authSuccess ? 'TRUE' : 'FALSE'}`);
+      }
+      if (sec.hasError) {
+        console.log(`Error Status     : ${sec.errorStatusCode ?? 'N/A'}`);
+      }
+    }
+    
+    if (prediction) {
+      console.log("\n[ML ANALYSIS]");
+      console.log(`Attack Detected  : ${prediction.attack_detected ? 'YES' : 'NO'}`);
+      if (prediction.attack_detected) {
+        console.log(`Attack Type      : ${prediction.attack_type || 'N/A'}`);
+        console.log(`Confidence       : ${prediction.confidence ? (prediction.confidence * 100).toFixed(2) + '%' : 'N/A'}`);
+        console.log(`Severity         : ${prediction.severity || 'N/A'}`);
+        if (prediction.top_drivers) {
+          console.log(`Top Drivers      : ${JSON.stringify(prediction.top_drivers)}`);
+        }
+        if (prediction.visual_spatial_vector) {
+          console.log(`Spatial Vector   : ${JSON.stringify(prediction.visual_spatial_vector)}`);
+        }
+      }
+    }
+    console.log("============================================================\n");
+
     if (
       prediction &&
       prediction.attack_detected === true
     ) {
-      console.log(
-        `🚨 THREAT DETECTED [${prediction.attack_type}] on App: ${payload.app_id}!`
-      );
+      console.log("============================================================");
+      console.log("🚨 A.R.C.M.A.T.I.C THREAT DETECTED");
+      console.log("============================================================");
+      console.log(`Type       : ${prediction.attack_type || 'UNKNOWN'}`);
+      console.log(`Severity   : ${prediction.severity || 'HIGH'}`);
+      console.log(`Confidence : ${prediction.confidence ? (prediction.confidence * 100).toFixed(2) + '%' : 'N/A'}`);
+      console.log(`Endpoint   : ${http.method || 'N/A'} ${http.path || 'N/A'}`);
+      console.log(`Source IP  : ${http.ip || 'N/A'}`);
+      console.log(`Timestamp  : ${payload.timestamp || new Date().toISOString()}`);
+      console.log("============================================================\n");
 
       // Push live alert to AR Console
       io.to(payload.projectId).emit('threat_alert', {
@@ -472,63 +556,6 @@ io.on('connection', (socket) => {
       if (!Array.isArray(payloads)) {
         payloads = [payloads];
       }
-
-      console.log(
-        `\n📡 TELEMETRY RECEIVED (Batch size: ${payloads.length})`
-      );
-
-      // ------------------------------------------------
-      // DISPLAY RECEIVED TELEMETRY
-      // ------------------------------------------------
-
-      payloads.forEach(
-        (payload, index) => {
-
-          const http =
-            payload.http_context ||
-            {};
-
-          const sec =
-            payload.security_telemetry ||
-            {};
-
-          console.log(
-            `--- Event ${index + 1} ---`
-          );
-
-          console.log(
-            `App: ${payload.app_id || 'unknown'}`
-          );
-
-          console.log(
-            `Path: ${http.path || 'N/A'}`
-          );
-
-          console.log(
-            `Method: ${http.method || 'N/A'}`
-          );
-
-          console.log(
-            `Packet Rate: ${sec.packet_rate ?? 'N/A'}`
-          );
-
-          console.log(
-            `CPU Load: ${sec.cpu_load ?? 'N/A'}`
-          );
-
-          console.log(
-            `SQLi: ${sec.sqli_flag ?? 'false'}`
-          );
-
-          console.log(
-            `XSS: ${sec.xss_flag ?? 'false'}`
-          );
-        }
-      );
-
-      console.log(
-        '----------------------'
-      );
 
       // ------------------------------------------------
       // PROCESS TELEMETRY

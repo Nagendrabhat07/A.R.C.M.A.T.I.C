@@ -1,15 +1,16 @@
 {
   "name": "@arcmatic/sdk",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A.R.C.M.A.T.I.C security telemetry SDK for Node.js/Express applications",
-  "main": "dist/index.js",
+  "main": "dist/index.cjs",
   "module": "dist/index.js",
   "types": "dist/index.d.ts",
   "type": "module",
   "exports": {
     ".": {
+      "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
+      "require": "./dist/index.cjs"
     }
   },
   "files": [
@@ -18,7 +19,9 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "npx tsc",
+    "build": "npm run build:js && npm run build:types",
+    "build:js": "tsup src/index.ts --format esm,cjs --clean",
+    "build:types": "tsc --emitDeclarationOnly",
     "test": "vitest run",
     "prepublishOnly": "npm run build"
   },
@@ -42,6 +45,7 @@
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^26.1.2",
+    "tsup": "^8.5.1",
     "typescript": "^7.0.2",
     "vitest": "^5.0.0"
   }

@@ -90,4 +90,19 @@ describe("FeatureExtractor", () => {
         expect(features.sqlKeywordCount).toBeDefined();
         expect(features.uptime).toBeUndefined();
     });
+
+    it("detects <script>alert(1)</script> payload", () => {
+        const extractor = new FeatureExtractor();
+        const features = extractor.extract({
+            httpData: {
+                url: "/",
+                query: {},
+                headers: {},
+                body: { input: "<script>alert(1)</script>" }
+            }
+        } as any);
+
+        expect(features.hasXssPattern).toBe(true);
+        expect(features.xssPatternCount).toBeGreaterThanOrEqual(1);
+    });
 });

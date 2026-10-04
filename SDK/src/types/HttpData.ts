@@ -5,6 +5,8 @@ export interface HttpData {
     headers: Record<string, unknown>;
     query: unknown;
     body: unknown;
+    rawQuery?: unknown;
+    rawBody?: unknown;
     userAgent: string;
     referer: string;
     contentType: string;

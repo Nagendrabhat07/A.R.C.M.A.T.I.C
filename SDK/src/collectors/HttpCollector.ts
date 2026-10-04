@@ -11,6 +11,8 @@ class HttpCollector {
             headers: req.headers as Record<string, unknown>,
             query: Sanitizer.sanitizeObject(req.query),
             body: Sanitizer.sanitizeObject(req.body),
+            rawQuery: req.query,
+            rawBody: req.body,
             userAgent: req.get("user-agent") as string,
             referer: req.get("referer") as string,
             contentType: req.get("content-type") as string,
