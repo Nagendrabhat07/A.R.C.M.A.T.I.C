@@ -5,6 +5,7 @@ const telemetrySchema = new mongoose.Schema({
   projectId: { type: String, required: true, index: true },
   http_context: Object,
   security_telemetry: Object,
+  analysis: Object,
   timestamp: { type: Date, default: Date.now }
 }, {
   timeseries: {

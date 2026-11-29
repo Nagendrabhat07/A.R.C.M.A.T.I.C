@@ -1,0 +1,39 @@
+{
+  "name": "arcmatic-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "node_modules/expo/AppEntry.js",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "android": "expo run:android",
+    "build:android:development": "npx eas-cli build --profile development --platform android",
+    "prebuild:android": "expo prebuild --platform android",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@clerk/expo": "^4.14.1",
+    "@reactvision/react-viro": "2.57.3",
+    "expo": "~57.0.17",
+    "expo-auth-session": "~57.0.16",
+    "expo-dev-client": "~57.0.0",
+    "expo-secure-store": "~57.0.0",
+    "expo-splash-screen": "~57.0.11",
+    "expo-system-ui": "~57.0.0",
+    "expo-web-browser": "~57.0.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native": "0.86.3",
+    "socket.io-client": "^4.8.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.1",
+    "@types/react": "~19.2.0",
+    "@types/react-dom": "~19.2.0",
+    "@typescript-eslint/parser": "^8.72.0",
+    "eslint": "^9.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "~5.9.2"
+  }
+}

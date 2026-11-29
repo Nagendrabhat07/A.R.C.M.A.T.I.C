@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "ARCMATIC",
+    "slug": "arcmatic-mobile",
+    "scheme": "arcmatic",
+    "version": "0.1.1",
+    "orientation": "portrait",
+    "platforms": [
+      "android"
+    ],
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.arcmatic.mobile",
+      "versionCode": 2,
+      "usesCleartextTraffic": false,
+      "permissions": [
+        "android.permission.CAMERA"
+      ],
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.VIBRATE"
+      ]
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "@reactvision/react-viro",
+        {
+          "android": {
+            "xRMode": [
+              "AR"
+            ]
+          }
+        }
+      ],
+      "expo-splash-screen"
+    ]
+  }
+}

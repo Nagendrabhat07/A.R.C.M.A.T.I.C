@@ -8,7 +8,7 @@ const axios = require('axios');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const rateLimit = require('express-rate-limit');
-const { clerkMiddleware, getAuth } = require('@clerk/express');
+const { clerkMiddleware, getAuth, verifyToken } = require('@clerk/express');
 const Project = require('./models/Project');
 const Telemetry = require('./models/Telemetry');
 const cors = require('cors');
@@ -81,9 +81,8 @@ app.use(express.json());
 // ============================================================
 
 async function processTelemetry(payload) {
-  const savedLog = await Telemetry.create(payload);
-
   const sec = payload.security_telemetry || {};
+  let prediction = null;
 
   const mlFeatures = {
     packet_rate: Number(sec.packet_rate) || 0,
@@ -119,10 +118,11 @@ async function processTelemetry(payload) {
   try {
     const mlResult = await axios.post(
       `${ML_SERVICE_URL}/predict`,
-      mlFeatures
+      mlFeatures,
+      { timeout: 5000 }
     );
 
-    const prediction = mlResult.data;
+    prediction = mlResult.data;
 
     console.log("\n============================================================");
     console.log("        A.R.C.M.A.T.I.C LIVE SECURITY MONITOR");
@@ -219,11 +219,6 @@ async function processTelemetry(payload) {
       console.log(`Timestamp  : ${payload.timestamp || new Date().toISOString()}`);
       console.log("============================================================\n");
 
-      // Push live alert to AR Console
-      io.to(payload.projectId).emit('threat_alert', {
-        app_id: payload.app_id,
-        ...prediction
-      });
     }
   } catch (mlError) {
     if (mlError.response) {
@@ -241,6 +236,31 @@ async function processTelemetry(payload) {
         mlError.message
       );
     }
+  }
+
+  // Persist the SDK sample and its model result together in the existing
+  // telemetry time-series collection. No parallel telemetry or alert store.
+  const savedLog = await Telemetry.create({
+    ...payload,
+    ...(prediction ? { analysis: prediction } : {})
+  });
+
+  // Monitor clients join only after Clerk identity and project ownership are
+  // verified. This uses the same project room as the existing SDK pipeline.
+  io.to(payload.projectId).emit('telemetry_update', {
+    app_id: payload.app_id,
+    projectId: payload.projectId,
+    http_context: payload.http_context,
+    security_telemetry: payload.security_telemetry,
+    timestamp: savedLog.timestamp
+  });
+
+  if (prediction?.attack_detected === true) {
+    io.to(payload.projectId).emit('threat_alert', {
+      app_id: payload.app_id,
+      timestamp: savedLog.timestamp,
+      ...prediction
+    });
   }
 
   return savedLog;
@@ -429,6 +449,56 @@ app.get(
 );
 
 // ============================================================
+// AUTHENTICATED MOBILE TELEMETRY READ
+// ============================================================
+
+app.get(
+  '/api/v1/projects/:projectId/telemetry',
+  clerkMiddleware(),
+  async (req, res) => {
+    try {
+      const { isAuthenticated, userId } = getAuth(req);
+      if (!isAuthenticated || !userId) {
+        return res.status(401).json({ error: 'Unauthorized: valid Clerk session required.' });
+      }
+
+      const projectId = String(req.params.projectId || '').trim();
+      if (!projectId || projectId.length > 160) {
+        return res.status(400).json({ error: 'A valid projectId is required.' });
+      }
+
+      const project = await Project.findOne({ projectId, ownerId: userId })
+        .select('projectId');
+      if (!project) {
+        // Do not disclose whether another user's project exists.
+        return res.status(404).json({ error: 'Project not found.' });
+      }
+
+      const requestedLimit = Number.parseInt(String(req.query.limit ?? '50'), 10);
+      const limit = Number.isFinite(requestedLimit)
+        ? Math.max(1, Math.min(requestedLimit, 100))
+        : 50;
+      const records = await Telemetry.find({ projectId })
+        .select('projectId http_context security_telemetry analysis timestamp')
+        .sort({ timestamp: -1 })
+        .limit(limit)
+        .lean();
+      // Existing Telemetry documents use projectId as the SDK's app_id and
+      // the strict Mongoose schema does not persist the redundant input field.
+      const telemetry = records.map((record) => ({
+        ...record,
+        app_id: record.app_id || projectId
+      }));
+
+      return res.status(200).json({ projectId, telemetry });
+    } catch (error) {
+      console.error('Failed to retrieve project telemetry:', error.message);
+      return res.status(500).json({ error: 'Failed to retrieve telemetry.' });
+    }
+  }
+);
+
+// ============================================================
 // DYNAMIC WEBSOCKET AUTHENTICATION
 // ============================================================
 
@@ -438,30 +508,42 @@ io.use(async (socket, next) => {
       socket.handshake.auth;
 
     // ------------------------------------------------
-    // DASHBOARD MONITOR
+    // CLERK-AUTHENTICATED MOBILE MONITOR
     // ------------------------------------------------
 
     if (
       auth &&
-      auth.isDashboardMonitor
+      auth.sessionToken
     ) {
-      if (!auth.projectId) {
+      if (!auth.projectId || !process.env.CLERK_SECRET_KEY) {
         return next(
           new Error(
-            'Authentication error: projectId required for dashboard'
+            'Authentication error: monitor credentials unavailable'
           )
         );
       }
 
-      /*
-       * Dashboard authentication currently relies
-       * on the dashboard sending the projectId.
-       *
-       * For production, verify the Clerk session/JWT
-       * before allowing dashboard access.
-       */
+      const verified = await verifyToken(auth.sessionToken, {
+        secretKey: process.env.CLERK_SECRET_KEY
+      });
+      const userId = verified.data?.sub;
+      if (verified.errors || !userId) {
+        return next(new Error('Authentication error: invalid or expired Clerk session'));
+      }
 
-      socket.join(auth.projectId);
+      const project = await Project.findOne({
+        projectId: auth.projectId,
+        ownerId: userId
+      });
+      if (!project) {
+        return next(new Error('Authorization error: project access denied'));
+      }
+
+      socket.data.project = project;
+      socket.data.userId = userId;
+      socket.data.monitor = true;
+      socket.data.sessionExpiresAt = Number(verified.data.exp) * 1000;
+      socket.join(project.projectId);
 
       return next();
     }
@@ -544,6 +626,16 @@ io.use(async (socket, next) => {
 io.on('connection', (socket) => {
   const projectId =
     socket.handshake.auth.projectId;
+
+  if (socket.data.monitor && Number.isFinite(socket.data.sessionExpiresAt)) {
+    const remainingMs = socket.data.sessionExpiresAt - Date.now();
+    if (remainingMs <= 0) {
+      socket.disconnect(true);
+      return;
+    }
+    const expiryTimer = setTimeout(() => socket.disconnect(true), remainingMs);
+    socket.once('disconnect', () => clearTimeout(expiryTimer));
+  }
 
   console.log(
     `SDK Connected via Socket.IO: [Project ID: ${projectId}, Socket ID: ${socket.id}]`
